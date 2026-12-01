@@ -5,26 +5,21 @@ const PORT = process.env.PORT || 3000; // Define the port for the server
 const {apiLimiter} = require('./middleware/rateLimiter');
 const helmetConfig = require('./middleware/helmetConfig');
 const logger = require('./middleware/logger');
+const { requestContext } = require('./middleware/requestContext');
 const errorHandler = require('./middleware/errorHandling/errorHandler');
+const notFoundHandler = require('./middleware/errorHandling/notFoundHandler');
 const { initializeFirebaseAdmin } = require('./config/firebaseAdmin');
+const db = require('./config/db'); // adjust to wherever db.js lives (needed for shutdown)
+require('express-async-errors');
 
 // Middleware setup
-app.set('trust proxy', 1); 
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
+app.use(requestContext); // after express.json(), see requestContext.js
 app.use(helmetConfig);
 
 app.use('/api/', apiLimiter);
-
-async function startApp() {
-  try {
-    await initializeFirebaseAdmin();
-  } catch (error) {
-    logger.error('App initialization failed:', error);
-  }
-}
-
-startApp();
 
 // Define components (separate files for better organization)
 const usersRoutes = require('./components/users/usersController');
@@ -75,7 +70,7 @@ app.use('/api/memories/:memoryId/plan/polls', memoryPlanPollsRoutes);
 app.use('/api/memories/:memoryId/plan/items/:itemId', planCommentsRoutes);
 app.use('/api/memories/:memoryId/plan/destination', planDestinationRoutes);
 app.use('/api/memories/:memoryId/plan/expenses', planExpensesRoutes);
-app.use('/api/friends', friendsRoutes); 
+app.use('/api/friends', friendsRoutes);
 app.use('/api/memorystats', memoryStatsRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/pinned', pinnedMemoriesRoutes);
@@ -92,42 +87,66 @@ app.get('/health', (req, res) => {
   res.status(200).send('OK');
 });
 
-//Central Error Handler after all Route Handlers
+// Unknown routes -> JSON 404, then the central error handler (both after all routes)
+app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Start the server
-const server = app.listen(PORT, () => {
-  logger.info(`Server is running on port ${PORT}`);
-});
+let server;
 
-// Graceful Shutdown Logic
-const gracefulShutdown = (signal) => {
-  logger.info(`Received ${signal}. Shutting down gracefully...`);
+// ---- Graceful shutdown -------------------------------------------------
+// Cloud Run sends SIGTERM and kills the instance ~10s later.
+let shuttingDown = false;
+const shutdown = async (signal, exitCode = 0) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'Shutting down gracefully');
 
-  // Optionally, close database connections or other services here
-  server.close(() => {
-      logger.info('Closed all connections.');
-      process.exit(0);
-  });
-
-  // If still alive after 10 seconds, force shutdown
+  // Hard stop slightly before Cloud Run's 10s deadline
   setTimeout(() => {
-      logger.error('Force shutdown due to timeout');
-      process.exit(1);
-  }, 10000);
+    logger.error('Forced shutdown due to timeout');
+    process.exit(1);
+  }, 8000).unref();
+
+  try {
+    if (server) await new Promise((resolve) => server.close(resolve)); // stop accepting, finish in-flight
+    await db.end(); // close the MySQL pool
+  } catch (err) {
+    logger.error({ err }, 'Error during shutdown');
+    exitCode = exitCode || 1;
+  }
+  process.exit(exitCode);
 };
 
-// Handle termination signals
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
-// In case of uncaught exceptions or unhandled rejections, log them and gracefully shutdown
+// Process state is undefined after these: log (CRITICAL -> Error Reporting), drain, exit NON-zero
+// so Cloud Run counts it as a crash. pino writes to stdout synchronously in production, so the
+// log line is not lost on exit.
 process.on('uncaughtException', (err) => {
-  logger.error('Uncaught Exception:', err);
-  gracefulShutdown('uncaughtException');
+  logger.fatal({ err }, 'Uncaught exception');
+  shutdown('uncaughtException', 1);
 });
 
 process.on('unhandledRejection', (reason) => {
-  logger.error('Unhandled Rejection:', reason);
-  gracefulShutdown('unhandledRejection');
+  const err = reason instanceof Error ? reason : new Error(`Unhandled rejection: ${String(reason)}`);
+  logger.fatal({ err }, 'Unhandled rejection');
+  shutdown('unhandledRejection', 1);
 });
+
+// ---- Startup -----------------------------------------------------------
+// Fail fast: without Firebase Admin no request can be authenticated, so don't serve traffic.
+// Cloud Run then reports a failed revision instead of a "healthy" but broken one.
+const start = async () => {
+  try {
+    await initializeFirebaseAdmin();
+  } catch (err) {
+    logger.fatal({ err }, 'Firebase Admin initialization failed');
+    process.exit(1);
+  }
+  server = app.listen(PORT, () => {
+    logger.info(`Server is running on port ${PORT}`);
+  });
+};
+
+start();

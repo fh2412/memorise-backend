@@ -1,16 +1,11 @@
 const db = require('../../config/db');
-const logger = require('../../middleware/logger');
 
 const addActivityToDatabase = async (title) => {
     const query = 'INSERT INTO activity (title) VALUES (?)';
 
-    try {
-        const result = await db.query(query, [title]);
-        return result[0].insertId;
-    } catch (error) {
-        logger.error(`Data Access error; Error creating activity (${query}): ${error.message}`);
-        throw error;
-    }
+    const result = await db.query(query, [title]);
+    return result[0].insertId;
+
 };
 
 const fetchActivityDetailsFromDatabase = async (activityId) => {
@@ -35,13 +30,9 @@ const fetchActivityDetailsFromDatabase = async (activityId) => {
         WHERE id = ?
     `;
 
-    try {
-        const [rows] = await db.query(query, [activityId]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching activity details (${query}): ${error.message}`);
-        throw error;
-    }
+
+    const [rows] = await db.query(query, [activityId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchActivityCreatorNameFromDatabase = async (userId) => {
@@ -52,13 +43,10 @@ const fetchActivityCreatorNameFromDatabase = async (userId) => {
         WHERE user_id = ?
     `;
 
-    try {
+ 
         const [rows] = await db.query(query, [userId]);
         return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching activity creator name (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchActivityMemoryCountFromDatabase = async (activityId) => {
@@ -69,13 +57,10 @@ const fetchActivityMemoryCountFromDatabase = async (activityId) => {
         WHERE activity_id = ?
     `;
 
-    try {
+
         const [rows] = await db.query(query, [activityId]);
         return rows.length > 0 ? rows[0].memories_count : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching activity details (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchActivitySeasonsFromDatabase = async (activityId) => {
@@ -88,13 +73,10 @@ const fetchActivitySeasonsFromDatabase = async (activityId) => {
         WHERE hs.activity_id = ?
     `;
 
-    try {
+
         const [rows] = await db.query(query, [activityId]);
         return rows || [];
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching activity seasons (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchActivityWeatherFromDatabase = async (activityId) => {
@@ -108,13 +90,10 @@ const fetchActivityWeatherFromDatabase = async (activityId) => {
         WHERE hw.activity_id = ?
     `;
 
-    try {
+
         const [rows] = await db.query(query, [activityId]);
         return rows || [];
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching activity weather (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchActivityLocationFromDatabase = async (locationId) => {
@@ -131,38 +110,29 @@ const fetchActivityLocationFromDatabase = async (locationId) => {
         WHERE location_id = ?
     `;
 
-    try {
+
         const [rows] = await db.query(query, [locationId]);
         return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching location details (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchAllActivitiesFromDatabase = async () => {
     const query = 'SELECT * FROM activity';
 
-    try {
+
         const [rows] = await db.query(query);
         return rows;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting all activities (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchAllUserActivitiesFromDatabase = async (userId) => {
     const query = `SELECT id as activityId, title, group_size_min AS groupSizeMin, group_size_max AS groupSizeMax, indoor_outdoor_flag AS indoor, prize AS costs, title_image_url AS firebaseUrl 
     FROM activity WHERE creator_id = ? AND active_flag = 1`;
 
-    try {
+
         const [rows] = await db.query(query, [userId]);
         return rows.length > 0 ? rows : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting all activities from user (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchSuggestedActivitiesFromDatabase = async (userId) => {
@@ -186,29 +156,23 @@ const fetchSuggestedActivitiesFromDatabase = async (userId) => {
             ib.activity_id IS NULL; 
     `; // ib.activity_id IS NULL means the activity is NOT bookmarked by the user
 
-    try {
+
         const [rows] = await db.query(query, [userId, userId]); 
         return rows.length > 0 ? rows : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting suggested activities for user (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchUsersBookmarkedActivitiesFromDatabase = async (userId) => {
     const query = `SELECT a.id as activityId, a.title, a.group_size_min AS groupSizeMin, a.group_size_max AS groupSizeMax, a.title_image_url as firebaseUrl FROM activity a JOIN is_bookmarked b ON a.id = b.activity_id WHERE b.user_id = ?`;
 
-    try {
+ 
         const [rows] = await db.query(query, [userId]);
         return rows.length > 0 ? rows : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting suggested activities for user (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const fetchFilteredActivitiesFromDatabase = async (filter, userId) => {
-    try {
+ 
         let params = [];
         let selectFields = [
             'a.id AS activityId',
@@ -313,29 +277,18 @@ const fetchFilteredActivitiesFromDatabase = async (filter, userId) => {
             query += ' HAVING ' + havingConditions.join(' AND ');
             params.push(filter.distance);
         }
-
-        logger.info(query);
-        logger.warn(params);
         
         const [rows] = await db.query(query, params);
         return rows.length > 0 ? rows : [];
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching filtered activities: ${error.message}`);
-        throw error;
-    }
+
 };
 
 
 const fetchUserActivityCountFromDatabase = async (userId) => {
     const query = 'SELECT count(id) as activity_count FROM activity WHERE creator_id = ? AND active_flag = 1';
 
-    try {
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting suggested activities for user (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 /**
@@ -362,7 +315,7 @@ const addUserActivityToDatabase = async (activity) => {
         ) VALUES (?, ?, ?, NOW(), 1, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
-    try {
+
         const params = [
             activity.title,
             activity.description || 'no description added',
@@ -379,10 +332,7 @@ const addUserActivityToDatabase = async (activity) => {
 
         const result = await db.query(query, params);
         return result[0].insertId;
-    } catch (error) {
-        logger.error(`Data Access error; Error creating activity (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 /**
@@ -400,7 +350,7 @@ const addLocationToDatabase = async (location) => {
         ) VALUES (?, ?, ?, ?)
     `;
 
-    try {
+
         const params = [
             location.longitude || null,
             location.latitude || null,
@@ -410,10 +360,7 @@ const addLocationToDatabase = async (location) => {
 
         const result = await db.query(query, params);
         return result[0].insertId;
-    } catch (error) {
-        logger.error(`Data Access error; Error creating location (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 /**
@@ -425,40 +372,28 @@ const addLocationToDatabase = async (location) => {
 const addWeatherRelationsToDatabase = async (activityId, weathers) => {
     const query = `INSERT INTO has_weather (activity_id, weather_id) VALUES ?`;
 
-    try {
+   
         // Format values for bulk insert
         const values = weathers.map(weatherId => [activityId, weatherId]);
 
         await db.query(query, [values]);
-    } catch (error) {
-        logger.error(`Data Access error; Error adding weather relations (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const addSeasonRelationsToDatabase = async (activityId, seasons) => {
     const query = `INSERT INTO has_season (activity_id, season_id) VALUES ?`;
 
-    try {
+
         // Format values for bulk insert
         const values = seasons.map(seasonId => [activityId, seasonId]);
 
         await db.query(query, [values]);
-    } catch (error) {
-        logger.error(`Data Access error; Error adding season relations (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const updateMemoriesActivityId = async (activityId, memoryId) => {
     const query = `UPDATE memories SET activity_id = ? WHERE memories.memory_id = ?`;
-
-    try {
-        await db.query(query, [activityId, memoryId]);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating memories activityId (${query}): ${error.message}`);
-        throw error;
-    }
+    await db.query(query, [activityId, memoryId]);
 };
 
 /**
@@ -476,15 +411,12 @@ const updateActivityFiles = async (activityId, titleImageUrl) => {
         WHERE id = ?
     `;
 
-    try {
+
         await db.query(query, [
             titleImageUrl || null,
             activityId
         ]);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating activity files (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const archiveActivityDatabase = async (activityId) => {
@@ -494,14 +426,11 @@ const archiveActivityDatabase = async (activityId) => {
         WHERE id = ?
     `;
 
-    try {
+
         await db.query(query, [
             activityId
         ]);
-    } catch (error) {
-        logger.error(`Data Access error; Error archiving activity (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const updateActivityThumbmailDatabase = async (activityId, imageUrl) => {
@@ -511,15 +440,12 @@ const updateActivityThumbmailDatabase = async (activityId, imageUrl) => {
         WHERE id = ?
     `;
 
-    try {
+   
         await db.query(query, [
             imageUrl,
             activityId
         ]);
-    } catch (error) {
-        logger.error(`Data Access error; Error archiving activity (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 /**
  * Sets an activity to active status
@@ -529,12 +455,9 @@ const updateActivityThumbmailDatabase = async (activityId, imageUrl) => {
 const setActivityToActive = async (activityId) => {
     const query = `UPDATE activity SET active_flag = 1 WHERE id = ?`;
 
-    try {
+   
         await db.query(query, [activityId]);
-    } catch (error) {
-        logger.error(`Data Access error; Error setting activity to active (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const updateActivityInDatabase = async (activity) => {
@@ -566,12 +489,9 @@ const updateActivityInDatabase = async (activity) => {
         activity.activityId
     ];
 
-    try {
+ 
         await db.query(query, params);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating activity (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const updateMemoryActivityInDatabase = async (memoryId, activityId) => {
@@ -588,12 +508,9 @@ const updateMemoryActivityInDatabase = async (memoryId, activityId) => {
         memoryId
     ];
 
-    try {
+   
         await db.query(query, params);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating memory activity (${query}): ${error.message}`);
-        throw error;
-    }
+
 };
 
 const deleteWeatherRelations = async (activityId) => {
