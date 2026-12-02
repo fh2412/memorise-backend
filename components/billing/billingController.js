@@ -15,7 +15,6 @@ router.put('/freetier/:userId', authenticateFirebaseToken, validateFirebaseUID, 
         await updateUserStorageTakenService(userId, data_size);
         res.json({ message: 'Updated Storage Count of user successfully' });
     } catch (error) {
-        logger.error(`Controller error; BILLINMG PUT /freetier/:userId: ${error.message}`);
         next(error);
     }
 });

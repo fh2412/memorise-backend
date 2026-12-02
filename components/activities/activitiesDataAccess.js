@@ -5,7 +5,6 @@ const addActivityToDatabase = async (title) => {
 
     const result = await db.query(query, [title]);
     return result[0].insertId;
-
 };
 
 const fetchActivityDetailsFromDatabase = async (activityId) => {
@@ -30,7 +29,6 @@ const fetchActivityDetailsFromDatabase = async (activityId) => {
         WHERE id = ?
     `;
 
-
     const [rows] = await db.query(query, [activityId]);
     return rows.length > 0 ? rows[0] : null;
 };
@@ -43,9 +41,8 @@ const fetchActivityCreatorNameFromDatabase = async (userId) => {
         WHERE user_id = ?
     `;
 
- 
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows[0] : null;
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows[0] : null;
 
 };
 
@@ -57,10 +54,8 @@ const fetchActivityMemoryCountFromDatabase = async (activityId) => {
         WHERE activity_id = ?
     `;
 
-
-        const [rows] = await db.query(query, [activityId]);
-        return rows.length > 0 ? rows[0].memories_count : null;
-
+    const [rows] = await db.query(query, [activityId]);
+    return rows.length > 0 ? rows[0].memories_count : null;
 };
 
 const fetchActivitySeasonsFromDatabase = async (activityId) => {
@@ -73,10 +68,8 @@ const fetchActivitySeasonsFromDatabase = async (activityId) => {
         WHERE hs.activity_id = ?
     `;
 
-
-        const [rows] = await db.query(query, [activityId]);
-        return rows || [];
-
+    const [rows] = await db.query(query, [activityId]);
+    return rows || [];
 };
 
 const fetchActivityWeatherFromDatabase = async (activityId) => {
@@ -90,10 +83,8 @@ const fetchActivityWeatherFromDatabase = async (activityId) => {
         WHERE hw.activity_id = ?
     `;
 
-
-        const [rows] = await db.query(query, [activityId]);
-        return rows || [];
-
+    const [rows] = await db.query(query, [activityId]);
+    return rows || [];
 };
 
 const fetchActivityLocationFromDatabase = async (locationId) => {
@@ -110,29 +101,23 @@ const fetchActivityLocationFromDatabase = async (locationId) => {
         WHERE location_id = ?
     `;
 
-
-        const [rows] = await db.query(query, [locationId]);
-        return rows.length > 0 ? rows[0] : null;
-
+    const [rows] = await db.query(query, [locationId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchAllActivitiesFromDatabase = async () => {
     const query = 'SELECT * FROM activity';
 
-
-        const [rows] = await db.query(query);
-        return rows;
-
+    const [rows] = await db.query(query);
+    return rows;
 };
 
 const fetchAllUserActivitiesFromDatabase = async (userId) => {
     const query = `SELECT id as activityId, title, group_size_min AS groupSizeMin, group_size_max AS groupSizeMax, indoor_outdoor_flag AS indoor, prize AS costs, title_image_url AS firebaseUrl 
     FROM activity WHERE creator_id = ? AND active_flag = 1`;
 
-
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows : null;
-
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows : null;
 };
 
 const fetchSuggestedActivitiesFromDatabase = async (userId) => {
@@ -156,45 +141,42 @@ const fetchSuggestedActivitiesFromDatabase = async (userId) => {
             ib.activity_id IS NULL; 
     `; // ib.activity_id IS NULL means the activity is NOT bookmarked by the user
 
-
-        const [rows] = await db.query(query, [userId, userId]); 
-        return rows.length > 0 ? rows : null;
-
+    const [rows] = await db.query(query, [userId, userId]);
+    return rows.length > 0 ? rows : null;
 };
 
 const fetchUsersBookmarkedActivitiesFromDatabase = async (userId) => {
     const query = `SELECT a.id as activityId, a.title, a.group_size_min AS groupSizeMin, a.group_size_max AS groupSizeMax, a.title_image_url as firebaseUrl FROM activity a JOIN is_bookmarked b ON a.id = b.activity_id WHERE b.user_id = ?`;
 
- 
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows : null;
+
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows : null;
 
 };
 
 const fetchFilteredActivitiesFromDatabase = async (filter, userId) => {
- 
-        let params = [];
-        let selectFields = [
-            'a.id AS activityId',
-            'a.title',
-            'a.group_size_min AS groupSizeMin',
-            'a.group_size_max AS groupSizeMax',
-            'a.indoor_outdoor_flag AS indoor',
-            'a.prize AS costs',
-            'a.title_image_url AS firebaseUrl'
-        ];
-        let joinClauses = [
-            'LEFT JOIN location l ON a.location_id = l.location_id'
-        ];
-        let whereConditions = ['a.active_flag = 1'];
-        let havingConditions = [];
-        
-        // Handle location and distance filtering
-        if (filter.lat.trim() !== '0' && filter.lng.trim() !== '0') {
-            if (filter.lat && filter.lng) {
-                // Add the distance calculation to the SELECT fields
-                // Clamped the value to prevent floating point errors
-                selectFields.push(`(
+    let params = [];
+    let selectFields = [
+        'a.id AS activityId',
+        'a.title',
+        'a.group_size_min AS groupSizeMin',
+        'a.group_size_max AS groupSizeMax',
+        'a.indoor_outdoor_flag AS indoor',
+        'a.prize AS costs',
+        'a.title_image_url AS firebaseUrl'
+    ];
+    let joinClauses = [
+        'LEFT JOIN location l ON a.location_id = l.location_id'
+    ];
+    let whereConditions = ['a.active_flag = 1'];
+    let havingConditions = [];
+
+    // Handle location and distance filtering
+    if (filter.lat.trim() !== '0' && filter.lng.trim() !== '0') {
+        if (filter.lat && filter.lng) {
+            // Add the distance calculation to the SELECT fields
+            // Clamped the value to prevent floating point errors
+            selectFields.push(`(
                     6371 * acos(
                         LEAST(1.0, GREATEST(-1.0, (
                             cos(radians(?)) * cos(radians(l.latitude)) * cos(radians(l.longitude) - radians(?)) + 
@@ -203,84 +185,83 @@ const fetchFilteredActivitiesFromDatabase = async (filter, userId) => {
                     )
                 ) AS distance`);
 
-                // Push parameters for the distance calculation
-                params.push(filter.lat, filter.lng, filter.lat);
+            // Push parameters for the distance calculation
+            params.push(filter.lat, filter.lng, filter.lat);
 
-                // Use the HAVING clause to filter by the 'distance' alias
-                havingConditions.push('distance <= ?');
-            }
+            // Use the HAVING clause to filter by the 'distance' alias
+            havingConditions.push('distance <= ?');
         }
+    }
 
-        // Make sure it does not suggest a user's own Activities
-        whereConditions.push('a.creator_id != ?');
-        params.push(userId);
+    // Make sure it does not suggest a user's own Activities
+    whereConditions.push('a.creator_id != ?');
+    params.push(userId);
 
-        // Filter by Indoor / Outdoor
-        if (filter.activityType.trim() !== '') {
-            whereConditions.push('a.indoor_outdoor_flag = ?');
-            params.push(filter.activityType);
-        }
+    // Filter by Indoor / Outdoor
+    if (filter.activityType.trim() !== '') {
+        whereConditions.push('a.indoor_outdoor_flag = ?');
+        params.push(filter.activityType);
+    }
 
-        // Filter by name (using LIKE for partial matches)
-        if (filter.name.trim() !== '') {
-            whereConditions.push('a.title LIKE ?');
-            params.push(`%${filter.name}%`);
-        }
+    // Filter by name (using LIKE for partial matches)
+    if (filter.name.trim() !== '') {
+        whereConditions.push('a.title LIKE ?');
+        params.push(`%${filter.name}%`);
+    }
 
-        // Filter by group size (activities that can accommodate the requested size)
-        if (filter.groupSize > 0) {
-            whereConditions.push('a.group_size_min <= ?');
-            whereConditions.push('a.group_size_max >= ?');
-            params.push(filter.groupSize);
-            params.push(filter.groupSize);
-        }
+    // Filter by group size (activities that can accommodate the requested size)
+    if (filter.groupSize > 0) {
+        whereConditions.push('a.group_size_min <= ?');
+        whereConditions.push('a.group_size_max >= ?');
+        params.push(filter.groupSize);
+        params.push(filter.groupSize);
+    }
 
-        // Filter by price (assuming price is max willing to pay)
-        if (filter.price > -1) {
-            whereConditions.push('a.prize <= ?');
-            params.push(filter.price);
-        }
+    // Filter by price (assuming price is max willing to pay)
+    if (filter.price > -1) {
+        whereConditions.push('a.prize <= ?');
+        params.push(filter.price);
+    }
 
-        // Season filtering
-        if (filter.season.trim() !== '') {
-            joinClauses.push('LEFT JOIN has_season hs ON a.id = hs.activity_id');
-            joinClauses.push('LEFT JOIN season s ON hs.season_id = s.season_id');
-            whereConditions.push('s.name = ?');
-            params.push(filter.season);
-        }
+    // Season filtering
+    if (filter.season.trim() !== '') {
+        joinClauses.push('LEFT JOIN has_season hs ON a.id = hs.activity_id');
+        joinClauses.push('LEFT JOIN season s ON hs.season_id = s.season_id');
+        whereConditions.push('s.name = ?');
+        params.push(filter.season);
+    }
 
-        // Weather filtering
-        if (filter.weather.trim() !== '') {
-            joinClauses.push('LEFT JOIN has_weather hw ON a.id = hw.activity_id');
-            joinClauses.push('LEFT JOIN weather w ON hw.weather_id = w.weather_id');
-            whereConditions.push('w.name = ?');
-            params.push(filter.weather);
-        }
+    // Weather filtering
+    if (filter.weather.trim() !== '') {
+        joinClauses.push('LEFT JOIN has_weather hw ON a.id = hw.activity_id');
+        joinClauses.push('LEFT JOIN weather w ON hw.weather_id = w.weather_id');
+        whereConditions.push('w.name = ?');
+        params.push(filter.weather);
+    }
 
-        // Construct the final query string by joining all the parts
-        let query = `
+    // Construct the final query string by joining all the parts
+    let query = `
             SELECT ${selectFields.join(', ')}
             FROM activity a
             ${joinClauses.join('\n')}
         `;
 
-        // Add WHERE clause if conditions exist
-        if (whereConditions.length > 0) {
-            query += ' WHERE ' + whereConditions.join(' AND ');
-        }
+    // Add WHERE clause if conditions exist
+    if (whereConditions.length > 0) {
+        query += ' WHERE ' + whereConditions.join(' AND ');
+    }
 
-        // Add GROUP BY clause
-        query += ' GROUP BY a.id';
+    // Add GROUP BY clause
+    query += ' GROUP BY a.id';
 
-        // Add HAVING clause if conditions exist
-        if (havingConditions.length > 0) {
-            query += ' HAVING ' + havingConditions.join(' AND ');
-            params.push(filter.distance);
-        }
-        
-        const [rows] = await db.query(query, params);
-        return rows.length > 0 ? rows : [];
+    // Add HAVING clause if conditions exist
+    if (havingConditions.length > 0) {
+        query += ' HAVING ' + havingConditions.join(' AND ');
+        params.push(filter.distance);
+    }
 
+    const [rows] = await db.query(query, params);
+    return rows.length > 0 ? rows : [];
 };
 
 
@@ -316,23 +297,22 @@ const addUserActivityToDatabase = async (activity) => {
     `;
 
 
-        const params = [
-            activity.title,
-            activity.description || 'no description added',
-            activity.creatorId,
-            0,
-            activity.groupSizeMin || 1,
-            activity.groupSizeMax || 10,
-            activity.isIndoorFlag,
-            activity.prize || 0,
-            activity.locationId || 1,
-            activity.websiteUrl || null,
-            activity.leadMemoryId || null,
-        ];
+    const params = [
+        activity.title,
+        activity.description || 'no description added',
+        activity.creatorId,
+        0,
+        activity.groupSizeMin || 1,
+        activity.groupSizeMax || 10,
+        activity.isIndoorFlag,
+        activity.prize || 0,
+        activity.locationId || 1,
+        activity.websiteUrl || null,
+        activity.leadMemoryId || null,
+    ];
 
-        const result = await db.query(query, params);
-        return result[0].insertId;
-
+    const result = await db.query(query, params);
+    return result[0].insertId;
 };
 
 /**
@@ -351,16 +331,15 @@ const addLocationToDatabase = async (location) => {
     `;
 
 
-        const params = [
-            location.longitude || null,
-            location.latitude || null,
-            location.country || null,
-            location.locality || null
-        ];
+    const params = [
+        location.longitude || null,
+        location.latitude || null,
+        location.country || null,
+        location.locality || null
+    ];
 
-        const result = await db.query(query, params);
-        return result[0].insertId;
-
+    const result = await db.query(query, params);
+    return result[0].insertId;
 };
 
 /**
@@ -372,23 +351,17 @@ const addLocationToDatabase = async (location) => {
 const addWeatherRelationsToDatabase = async (activityId, weathers) => {
     const query = `INSERT INTO has_weather (activity_id, weather_id) VALUES ?`;
 
-   
-        // Format values for bulk insert
-        const values = weathers.map(weatherId => [activityId, weatherId]);
-
-        await db.query(query, [values]);
-
+    // Format values for bulk insert
+    const values = weathers.map(weatherId => [activityId, weatherId]);
+    await db.query(query, [values]);
 };
 
 const addSeasonRelationsToDatabase = async (activityId, seasons) => {
     const query = `INSERT INTO has_season (activity_id, season_id) VALUES ?`;
 
-
-        // Format values for bulk insert
-        const values = seasons.map(seasonId => [activityId, seasonId]);
-
-        await db.query(query, [values]);
-
+    // Format values for bulk insert
+    const values = seasons.map(seasonId => [activityId, seasonId]);
+    await db.query(query, [values]);
 };
 
 const updateMemoriesActivityId = async (activityId, memoryId) => {
@@ -411,12 +384,7 @@ const updateActivityFiles = async (activityId, titleImageUrl) => {
         WHERE id = ?
     `;
 
-
-        await db.query(query, [
-            titleImageUrl || null,
-            activityId
-        ]);
-
+    await db.query(query, [titleImageUrl || null, activityId]);
 };
 
 const archiveActivityDatabase = async (activityId) => {
@@ -426,11 +394,7 @@ const archiveActivityDatabase = async (activityId) => {
         WHERE id = ?
     `;
 
-
-        await db.query(query, [
-            activityId
-        ]);
-
+    await db.query(query, [activityId]);
 };
 
 const updateActivityThumbmailDatabase = async (activityId, imageUrl) => {
@@ -440,12 +404,7 @@ const updateActivityThumbmailDatabase = async (activityId, imageUrl) => {
         WHERE id = ?
     `;
 
-   
-        await db.query(query, [
-            imageUrl,
-            activityId
-        ]);
-
+    await db.query(query, [imageUrl, activityId]);
 };
 /**
  * Sets an activity to active status
@@ -455,9 +414,7 @@ const updateActivityThumbmailDatabase = async (activityId, imageUrl) => {
 const setActivityToActive = async (activityId) => {
     const query = `UPDATE activity SET active_flag = 1 WHERE id = ?`;
 
-   
-        await db.query(query, [activityId]);
-
+    await db.query(query, [activityId]);
 };
 
 const updateActivityInDatabase = async (activity) => {
@@ -489,9 +446,7 @@ const updateActivityInDatabase = async (activity) => {
         activity.activityId
     ];
 
- 
-        await db.query(query, params);
-
+    await db.query(query, params);
 };
 
 const updateMemoryActivityInDatabase = async (memoryId, activityId) => {
@@ -502,15 +457,8 @@ const updateMemoryActivityInDatabase = async (memoryId, activityId) => {
         WHERE memory_id = ?;
     `;
 
-    const params = [
-        activityId,
-        activityId,
-        memoryId
-    ];
-
-   
-        await db.query(query, params);
-
+    const params = [activityId, activityId, memoryId];
+    await db.query(query, params);
 };
 
 const deleteWeatherRelations = async (activityId) => {

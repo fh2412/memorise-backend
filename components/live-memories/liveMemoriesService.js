@@ -1,4 +1,3 @@
-const logger = require('../../middleware/logger');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { groupBy, toBool } = require('../plan-shared/planDb');
 const { tripDay } = require('../plan-shared/phase');
@@ -60,7 +59,6 @@ const listLive = async (userId, today) => {
       return result;
     });
   } catch (error) {
-    if (!error.status) logger.error(`Service error; listLive: ${error.message}`);
     throw error;
   }
 };

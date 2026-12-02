@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
-const logger = require('../../middleware/logger');
 const { getFriendsService, getFriendshipStatusService, getFriendsWithSharedCount, getMissingMemoryFriendsService, getPendingFriendsService, getIngoingFriendRequestsService, getFriendSuggestionsService, sendFriendRequestService, addFriendService, acceptFriendRequestService, removeFriend } = require('./friendsService');
 const { validateFirebaseUID } = require('../../middleware/validation/validateUsers');
 const { validateMemoryId } = require('../../middleware/validation/validateMemory');
@@ -22,7 +21,6 @@ router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleVal
         const friends = await getFriendsService(userId);
         res.json(friends);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS GET /:userId: ${error.message}`);
         next(error);
     }
 });
@@ -33,13 +31,12 @@ router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleVal
  * @description Get all friends with their shared memory count
  */
 router.get('/:userId/friends-with-shared-count', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
-    const { memoryId, userId } = req.params;
+    const { userId } = req.params;
 
     try {
-        const friendsWithSharedCount = await getFriendsWithSharedCount(memoryId, userId);
+        const friendsWithSharedCount = await getFriendsWithSharedCount(userId);
         res.json(friendsWithSharedCount);
     } catch (error) {
-        console.error('Controller error; GET /:userId/friends-with-shared-count', error.message);
         next(error);
     }
 });
@@ -56,7 +53,6 @@ router.get('/status/:userId1/:userId2', authenticateFirebaseToken, validateFrien
         const status = await getFriendshipStatusService(userId1, userId2);
         res.json(status);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS GET /status/:userId1/:userId2: ${error.message}`);
         next(error);
     }
 });
@@ -73,7 +69,6 @@ router.get('/missingMemory/:memoryId/:userId', authenticateFirebaseToken, valida
         const missingMemoryFriends = await getMissingMemoryFriendsService(userId, memoryId);
         res.json(missingMemoryFriends);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS GET /missingMemory/:memoryId/:userId: ${error.message}`);
         next(error);
     }
 });
@@ -90,7 +85,6 @@ router.get('/pending/:userId', authenticateFirebaseToken, validateFirebaseUID, h
         const pendingFriends = await getPendingFriendsService(userId);
         res.json(pendingFriends);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS GET /pending/:userId: ${error.message}`);
         next(error);
     }
 });
@@ -107,7 +101,6 @@ router.get('/ingoing/:userId', authenticateFirebaseToken, validateFirebaseUID, h
         const ingoingRequests = await getIngoingFriendRequestsService(userId);
         res.json(ingoingRequests);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS GET /ingoing/:userId: ${error.message}`);
         next(error);
     }
 });
@@ -124,7 +117,6 @@ router.get('/friend-suggestions/:userId', authenticateFirebaseToken, validateFir
         const suggestions = await getFriendSuggestionsService(userId);
         res.json(suggestions);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS GET /friend-suggestions/:userId: ${error.message}`);
         next(error);
     }
 });
@@ -141,7 +133,6 @@ router.post('/send_request', authenticateFirebaseToken, validateFriendsUID, hand
         await sendFriendRequestService(senderId, receiverId);
         res.json({ message: 'Friendship request sent successfully' });
     } catch (error) {
-        logger.error(`Controller error; FRIENDS POST /send_request: ${error.message}`);
         next(error);
     }
 });
@@ -158,7 +149,6 @@ router.post('/add_friend', authenticateFirebaseToken, validateFriendsUID, handle
         await addFriendService(senderId, receiverId);
         res.json({ message: 'Friend added successfully' });
     } catch (error) {
-        logger.error(`Controller error; FRIENDS POST /add_friend: ${error.message}`);
         next(error);
     }
 });
@@ -175,7 +165,6 @@ router.put('/accept_request/:userId1/:userId2', authenticateFirebaseToken, valid
         await acceptFriendRequestService(userId1, userId2);
         res.json({ message: 'Friendship request accepted successfully' });
     } catch (error) {
-        logger.error(`Controller error; FRIENDS POST /accept_request/:userId1/:userId2: ${error.message}`);
         next(error);
     }
 });
@@ -193,7 +182,6 @@ router.delete('/remove_friend/:userId1/:userId2', authenticateFirebaseToken, asy
         const result = await removeFriend(userId1, userId2);
         res.json(result);
     } catch (error) {
-        logger.error(`Controller error; FRIENDS DELETE /remove_friend/:userId1/:userId2 ${error.message}`);
         next(error);
     }
 });

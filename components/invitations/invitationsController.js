@@ -1,12 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const { validateMemoryId } = require('../../middleware/validation/validateMemory');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const { getOrCreateInviteLink, getMemoryNameByToken, joinMemoryByInvite } = require('./invitationsService');
 
-router.get('/:memoryId/', authenticateFirebaseToken, validateMemoryId, handleValidationErrors, async (req, res) => {
+router.get('/:memoryId/', authenticateFirebaseToken, validateMemoryId, handleValidationErrors, async (req, res, next) => {
     try {
         const { memoryId } = req.params;
 
@@ -19,12 +18,11 @@ router.get('/:memoryId/', authenticateFirebaseToken, validateMemoryId, handleVal
         return res.status(200).json({ inviteLink });
 
     } catch (error) {
-        logger.error('Error in getOrCreateInviteLink:', error);
-        return res.status(500).json({ message: 'Internal server error' });
+        next(error);
     }
 });
 
-router.get('/info/:token', authenticateFirebaseToken, handleValidationErrors, async (req, res) => {
+router.get('/info/:token', authenticateFirebaseToken, handleValidationErrors, async (req, res, next) => {
     try {
         const { token } = req.params;
 
@@ -33,12 +31,11 @@ router.get('/info/:token', authenticateFirebaseToken, handleValidationErrors, as
         return res.status(200).json({ title });
 
     } catch (error) {
-        logger.error('Error in getMemoryNameByToken:', error);
-        return res.status(500).json({ message: 'Internal server error' });
+        next(error);
     }
 });
 
-router.post('/join/:token', authenticateFirebaseToken, async (req, res) => {
+router.post('/join/:token', authenticateFirebaseToken, async (req, res, next) => {
      try {
         const { token } = req.params;
         const { userId } = req.body;
@@ -54,11 +51,7 @@ router.post('/join/:token', authenticateFirebaseToken, async (req, res) => {
         return res.status(200).json(result);
 
     } catch (error) {
-        console.error('Error in joinMemory:', error);
-
-        return res.status(400).json({
-            message: error.message || 'Could not join memory'
-        });
+        next(error);
     }
 });
 
