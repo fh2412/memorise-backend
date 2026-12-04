@@ -1,112 +1,46 @@
-const { fetchAllUsers, fetchUserById, fetchUserMemories, fetchUserCountry, fetchUserStorageData, searchUsersData, updateUserData, updateUserProfilePicData, deleteUserData, updateMobileUserData } = require('./usersDataAccess');
-const logger = require('../../middleware/logger');
-
-
-const getAllUsers = async () => {
-    try {
-        return await fetchAllUsers();
-    } catch (error) {
-        logger.error(`Service error; Error getAllUsers: ${error.message}`);
-        throw error;
-    }
-};
-
-const getUserById = async (userId) => {
-    try {
-        return await fetchUserById(userId);
-    } catch (error) {
-        logger.error(`Service error; Error getUserById: ${error.message}`);
-        throw error;
-    }
-};
-
-const getUserMemories = async (userId) => {
-    try {
-        return await fetchUserMemories(userId);
-    } catch (error) {
-        logger.error(`Service error; Error getUserMemories: ${error.message}`);
-        throw error;
-    }
-};
-
-const getUserCountry = async (userId) => {
-    try {
-        return await fetchUserCountry(userId);
-    } catch (error) {
-        logger.error(`Service error; Error getUserCountry: ${error.message}`);
-        throw error;
-    }
-};
-
-const getUserStorageData = async (userId) => {
-    try {
-        return await fetchUserStorageData(userId);
-    } catch (error) {
-        logger.error(`Service error; Error getUserStorageData: ${error.message}`);
-        throw error;
-    }
-};
-
-const searchUsers = async (userId, searchTerm) => {
-    try {
-        return await searchUsersData(userId, searchTerm);
-    } catch (error) {
-        logger.error(`Service error; Error searchUsers: ${error.message}`);
-        throw error;
-    }
-};
-
-const postCreateUser = async (email, displayName, password) => {
-    try {
-        const firebaseUser = await createFirebaseUser(email, displayName, password);
-        const customToken = await generateCustomToken(firebaseUser.uid);
-        await saveUserInDatabase(firebaseUser.uid, email);
-
-        return { firebaseUid: firebaseUser.uid, token: customToken };
-    } catch (error) {
-        logger.error(`Service error; Error postCreateUser: ${error.message}`);
-        throw error;
-    }
-};
-
-const updateUser = async (userId, userDetails) => {
-    try {
-        await updateUserData(userId, userDetails);
-    } catch (error) {
-        logger.error(`Service error; Error updateUser: ${error.message}`);
-        throw error;
-    }
-};
-
-const updateMobileUser = async (userId, userDetails) => {
-    try {
-        await updateMobileUserData(userId, userDetails);
-    } catch (error) {
-        logger.error(`Service error; Error updateUser: ${error.message}`);
-        throw error;
-    }
-};
-
-const updateUserProfilePic = async (userId, profilepic, profilepic_thumb) => {
-    try {
-        await updateUserProfilePicData(userId, profilepic, profilepic_thumb);
-    } catch (error) {
-        logger.error(`Service error; Error updateUserProfilePic: ${error.message}`);
-        throw error;
-    }
-};
-
-const deleteUser = async (userId) => {
-    try {
-        await deleteUserData(userId);
-    } catch (error) {
-        logger.error(`Service error; Error deleteUser: ${error.message}`);
-        throw error;
-    }
-};
-
-
-module.exports = {
+const {
+    fetchAllUsers,
+    fetchUserById,
+    fetchUserMemories,
+    fetchUserCountry,
+    fetchUserStorageData,
+    searchUsersData,
+    updateUserData,
+    updateUserProfilePicData,
+    deleteUserData,
+    updateMobileUserData,
+  } = require('./usersDataAccess');
+  
+  const getAllUsers = () => fetchAllUsers();
+  
+  const getUserById = (userId) => fetchUserById(userId);
+  
+  const getUserMemories = (userId) => fetchUserMemories(userId);
+  
+  const getUserCountry = (userId) => fetchUserCountry(userId);
+  
+  const getUserStorageData = (userId) => fetchUserStorageData(userId);
+  
+  const searchUsers = (userId, searchTerm) => searchUsersData(userId, searchTerm);
+  
+  const postCreateUser = async (email, displayName, password) => {
+    const firebaseUser = await createFirebaseUser(email, displayName, password);
+    const customToken = await generateCustomToken(firebaseUser.uid);
+    await saveUserInDatabase(firebaseUser.uid, email);
+  
+    return { firebaseUid: firebaseUser.uid, token: customToken };
+  };
+  
+  const updateUser = (userId, userDetails) => updateUserData(userId, userDetails);
+  
+  const updateMobileUser = (userId, userDetails) => updateMobileUserData(userId, userDetails);
+  
+  const updateUserProfilePic = (userId, profilepic, profilepic_thumb) =>
+    updateUserProfilePicData(userId, profilepic, profilepic_thumb);
+  
+  const deleteUser = (userId) => deleteUserData(userId);
+  
+  module.exports = {
     getAllUsers,
     getUserById,
     getUserMemories,
@@ -117,5 +51,5 @@ module.exports = {
     updateUserProfilePic,
     deleteUser,
     getUserStorageData,
-    updateMobileUser
-};
+    updateMobileUser,
+  };

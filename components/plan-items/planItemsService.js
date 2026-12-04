@@ -1,5 +1,4 @@
-const logger = require('../../middleware/logger');
-const { httpError } = require('../../middleware/errorHandling/httpError');
+const { ValidationError, NotFoundError, ForbiddenError } = require('../../domain/errors/customErrors'); // Pfad anpassen
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { attachPollData } = require('../plan-polls/planPollsReader');
 const dl = require('./planItemsDatalink');
@@ -12,173 +11,141 @@ const { clearIfFromPoll } = require('../plan-destination/planDestinationWriter')
 const CREATABLE_TYPES = new Set(['note', 'idea', 'todo', 'link']);
 const LAYOUT_ONLY = new Set(['board_x', 'board_y', 'color']);
 
-const logUnexpected = (fn, error) => {
-  if (!error.status) logger.error(`Service error; ${fn}: ${error.message}`);
-};
-
 // ---------- public ----------
 
-const listItems = async (userId, memoryId) => {
-  try {
-    return await withTransaction(async (conn) => {
-      const membership = await requireMembership(conn, memoryId, userId);
-      const rows = await dl.findItemsDb(conn, memoryId);
-      const assignees = groupAssignees(await dl.findAssigneesDb(conn, rows.map(r => r.item_id)));
-      let items = rows.map(r => toApiItem(r, assignees.get(r.item_id)));
-      items = await attachPollData(conn, items, userId);
-      items = await attachSocialData(conn, items, userId);
-      items = await attachBookingData(conn, items);
-      const milestones = (await findMilestoneStatesDb(conn, [memoryId])).map(m => ({ milestone: m.milestone, state: m.state }));
-      return { items, viewer: { userId, isOwner: membership.isCreator }, milestones };
+const listItems = (userId, memoryId) =>
+  withTransaction(async (conn) => {
+    const membership = await requireMembership(conn, memoryId, userId);
+    const rows = await dl.findItemsDb(conn, memoryId);
+    const assignees = groupAssignees(await dl.findAssigneesDb(conn, rows.map((r) => r.item_id)));
+    let items = rows.map((r) => toApiItem(r, assignees.get(r.item_id)));
+    items = await attachPollData(conn, items, userId);
+    items = await attachSocialData(conn, items, userId);
+    items = await attachBookingData(conn, items);
+    const milestones = (await findMilestoneStatesDb(conn, [memoryId])).map((m) => ({ milestone: m.milestone, state: m.state }));
+    return { items, viewer: { userId, isOwner: membership.isCreator }, milestones };
+  });
+
+const listEvents = (userId, memoryId, { limit = 30, before = null, after = null } = {}) =>
+  withTransaction(async (conn) => {
+    await requireMembership(conn, memoryId, userId);
+    return dl.findEventsDb(conn, memoryId, { limit, before, after });
+  });
+
+const createItem = (userId, memoryId, input) =>
+  withTransaction(async (conn) => {
+    await requireMembership(conn, memoryId, userId);
+    assertLinkHasUrl(input.type, input.payload);
+    if (input.type === 'link') {
+      input = { ...input, payload: await linkPayloadFromCache(conn, input.payload.url) };
+    }
+    const assignees = await normalizeAssignees(conn, memoryId, input.assignees);
+
+    const itemId = await dl.insertItemDb(conn, memoryId, userId, input);
+    if (assignees.length) await dl.replaceAssigneesDb(conn, itemId, assignees);
+
+    await dl.insertEventDb(conn, {
+      memoryId, userId, action: 'item_created', itemId, itemTitle: input.title,
     });
-  } catch (error) {
-    logUnexpected('listItems', error);
-    throw error;
-  }
-};
-
-const listEvents = async (userId, memoryId, { limit = 30, before = null, after = null } = {}) => {
-  try {
-    return await withTransaction(async (conn) => {
-      await requireMembership(conn, memoryId, userId);
-      return dl.findEventsDb(conn, memoryId, { limit, before, after });
-    });
-  } catch (error) {
-    logUnexpected('listEvents', error);
-    throw error;
-  }
-};
-
-const createItem = async (userId, memoryId, input) => {
-  try {
-    return await withTransaction(async (conn) => {
-      await requireMembership(conn, memoryId, userId);
-      assertLinkHasUrl(input.type, input.payload);
-      if (input.type === 'link') {
-        input = { ...input, payload: await linkPayloadFromCache(conn, input.payload.url) };
-      }
-      const assignees = await normalizeAssignees(conn, memoryId, input.assignees);
-
-      const itemId = await dl.insertItemDb(conn, memoryId, userId, input);
-      if (assignees.length) await dl.replaceAssigneesDb(conn, itemId, assignees);
-
+    for (const targetUserId of assignees) {
       await dl.insertEventDb(conn, {
-        memoryId, userId, action: 'item_created', itemId, itemTitle: input.title,
+        memoryId, userId, action: 'item_assigned', itemId, itemTitle: input.title, targetUserId,
       });
-      for (const targetUserId of assignees) {
-        await dl.insertEventDb(conn, {
-          memoryId, userId, action: 'item_assigned', itemId, itemTitle: input.title, targetUserId,
-        });
+    }
+
+    return loadItem(conn, memoryId, itemId, userId);
+  });
+
+const updateItem = (userId, memoryId, itemId, patch) =>
+  withTransaction(async (conn) => {
+    await requireMembership(conn, memoryId, userId);
+    const current = await requireItem(conn, memoryId, itemId, { forUpdate: true });
+    const fields = pick(patch, dl.UPDATABLE_COLUMNS);
+
+    if (current.type === 'poll') {
+      if ('status' in fields && fields.status !== current.status) {
+        throw new ValidationError('Use the poll endpoints to decide or reopen a poll', { code: 'POLL_STATUS_LOCKED' });
       }
-
-      return loadItem(conn, memoryId, itemId, userId);
-    });
-  } catch (error) {
-    logUnexpected('createItem', error);
-    throw error;
-  }
-};
-
-const updateItem = async (userId, memoryId, itemId, patch) => {
-  try {
-    return await withTransaction(async (conn) => {
-      await requireMembership(conn, memoryId, userId);
-      const current = await requireItem(conn, memoryId, itemId, { forUpdate: true });
-      const fields = pick(patch, dl.UPDATABLE_COLUMNS);
-
-      if (current.type === 'poll') {
-        if ('status' in fields && fields.status !== current.status) {
-          throw httpError(400, 'Use the poll endpoints to decide or reopen a poll', 'POLL_STATUS_LOCKED');
-        }
-        if (fields.category === 'dates') {
-          throw httpError(400, 'Polls cannot be in the dates category', 'POLL_CATEGORY_DATES');
-        }
+      if (fields.category === 'dates') {
+        throw new ValidationError('Polls cannot be in the dates category', { code: 'POLL_CATEGORY_DATES' });
       }
-      if (current.type === 'booking') {
-        const locked = ['status', 'category', 'type', 'payload'].filter(k => k in fields);
-        if (locked.length) {
-          throw httpError(400, 'Use the booking endpoint to change booking details', 'BOOKING_FIELDS_LOCKED');
-        }
+    }
+    if (current.type === 'booking') {
+      const locked = ['status', 'category', 'type', 'payload'].filter((k) => k in fields);
+      if (locked.length) {
+        throw new ValidationError('Use the booking endpoint to change booking details', { code: 'BOOKING_FIELDS_LOCKED' });
       }
-      if (fields.type && fields.type !== current.type && !CREATABLE_TYPES.has(current.type)) {
-        throw httpError(400, `A ${current.type} cannot change its type`, 'ITEM_TYPE_LOCKED');
-      }
-      assertLinkHasUrl(
-        fields.type ?? current.type,
-        'payload' in fields ? fields.payload : parseJson(current.payload),
-      );
-      if ((fields.type ?? current.type) === 'link' && 'payload' in fields) {
-        fields.payload = await linkPayloadFromCache(conn, fields.payload.url);
-      }
+    }
+    if (fields.type && fields.type !== current.type && !CREATABLE_TYPES.has(current.type)) {
+      throw new ValidationError(`A ${current.type} cannot change its type`, { code: 'ITEM_TYPE_LOCKED' });
+    }
+    assertLinkHasUrl(
+      fields.type ?? current.type,
+      'payload' in fields ? fields.payload : parseJson(current.payload),
+    );
+    if ((fields.type ?? current.type) === 'link' && 'payload' in fields) {
+      fields.payload = await linkPayloadFromCache(conn, fields.payload.url);
+    }
 
-      await dl.updateItemDb(conn, memoryId, itemId, fields);
+    await dl.updateItemDb(conn, memoryId, itemId, fields);
 
-      let added = [];
-      let removed = [];
-      if (patch.assignees !== undefined) {
-        const before = (await dl.findAssigneesDb(conn, [itemId])).map(a => a.user_id);
-        const after = await normalizeAssignees(conn, memoryId, patch.assignees);
-        added = after.filter(id => !before.includes(id));
-        removed = before.filter(id => !after.includes(id));
-        if (added.length || removed.length) await dl.replaceAssigneesDb(conn, itemId, after);
-      }
+    let added = [];
+    let removed = [];
+    if (patch.assignees !== undefined) {
+      const before = (await dl.findAssigneesDb(conn, [itemId])).map((a) => a.user_id);
+      const after = await normalizeAssignees(conn, memoryId, patch.assignees);
+      added = after.filter((id) => !before.includes(id));
+      removed = before.filter((id) => !after.includes(id));
+      if (added.length || removed.length) await dl.replaceAssigneesDb(conn, itemId, after);
+    }
 
-      const itemTitle = fields.title ?? current.title;
-      const action = eventFor(current, fields, added.length > 0 || removed.length > 0);
-      if (action) {
-        await dl.insertEventDb(conn, { memoryId, userId, itemId, itemTitle, action });
-      }
+    const itemTitle = fields.title ?? current.title;
+    const action = eventFor(current, fields, added.length > 0 || removed.length > 0);
+    if (action) {
+      await dl.insertEventDb(conn, { memoryId, userId, itemId, itemTitle, action });
+    }
 
-      return loadItem(conn, memoryId, itemId, userId);
-    });
-  } catch (error) {
-    logUnexpected('updateItem', error);
-    throw error;
-  }
-};
+    return loadItem(conn, memoryId, itemId, userId);
+  });
 
-const deleteItem = async (userId, memoryId, itemId) => {
-  try {
-    await withTransaction(async (conn) => {
-      const membership = await requireMembership(conn, memoryId, userId);
-      const current = await requireItem(conn, memoryId, itemId, { forUpdate: true });
+/** @throws {ForbiddenError} weder Item-Creator noch Plan-Owner */
+const deleteItem = (userId, memoryId, itemId) =>
+  withTransaction(async (conn) => {
+    const membership = await requireMembership(conn, memoryId, userId);
+    const current = await requireItem(conn, memoryId, itemId, { forUpdate: true });
 
-      if (!membership.isCreator && current.created_by !== userId) {
-        throw httpError(403, 'Only the item creator or the plan owner can delete this item', 'ITEM_DELETE_FORBIDDEN');
-      }
+    if (!membership.isCreator && current.created_by !== userId) {
+      throw new ForbiddenError('Only the item creator or the plan owner can delete this item', {
+        code: 'ITEM_DELETE_FORBIDDEN',
+      });
+    }
 
-      if (current.type === 'poll') {
-        await clearIfFromPoll(conn, { memoryId, userId, pollItemId: itemId });
-      }
-      await dl.deleteItemDb(conn, memoryId, itemId);
-      await dl.insertEventDb(conn, { memoryId, userId, action: 'item_deleted', itemId, itemTitle: current.title });
-    });
-  } catch (error) {
-    logUnexpected('deleteItem', error);
-    throw error;
-  }
-};
-
+    if (current.type === 'poll') {
+      await clearIfFromPoll(conn, { memoryId, userId, pollItemId: itemId });
+    }
+    await dl.deleteItemDb(conn, memoryId, itemId);
+    await dl.insertEventDb(conn, { memoryId, userId, action: 'item_deleted', itemId, itemTitle: current.title });
+  });
 
 // ---------- helpers ----------
 
 /** 404 instead of 403: don't reveal that a memory exists to non-members. */
 const requireMembership = async (conn, memoryId, userId) => {
   const membership = await dl.findMembershipDb(conn, memoryId, userId);
-  if (!membership) throw httpError(404, 'Memory not found', 'MEMORY_NOT_FOUND');
+  if (!membership) throw new NotFoundError('Memory not found', { code: 'MEMORY_NOT_FOUND' });
   return membership;
 };
 
 const requireItem = async (conn, memoryId, itemId, opts) => {
   const item = await dl.findItemDb(conn, memoryId, itemId, opts);
-  if (!item) throw httpError(404, 'Plan item not found', 'ITEM_NOT_FOUND');
+  if (!item) throw new NotFoundError('Plan item not found', { code: 'ITEM_NOT_FOUND' });
   return item;
 };
 
 const loadItem = async (conn, memoryId, itemId, viewerId) => {
   const row = await requireItem(conn, memoryId, itemId);
   const assignees = await dl.findAssigneesDb(conn, [itemId]);
-  let [item] = await attachPollData(conn, [toApiItem(row, assignees.map(a => a.user_id))], viewerId);
+  let [item] = await attachPollData(conn, [toApiItem(row, assignees.map((a) => a.user_id))], viewerId);
   [item] = await attachBookingData(conn, [item]);
   [item] = await attachSocialData(conn, [item], viewerId);
   return item;
@@ -189,15 +156,15 @@ const normalizeAssignees = async (conn, memoryId, assignees) => {
   if (!assignees?.length) return [];
   const unique = [...new Set(assignees)];
   const crew = new Set(await dl.findCrewUserIdsDb(conn, memoryId));
-  if (unique.some(id => !crew.has(id))) {
-    throw httpError(400, 'Assignee is not part of the crew', 'ASSIGNEE_NOT_IN_CREW');
+  if (unique.some((id) => !crew.has(id))) {
+    throw new ValidationError('Assignee is not part of the crew', { code: 'ASSIGNEE_NOT_IN_CREW' });
   }
   return unique;
 };
 
 const assertLinkHasUrl = (type, payload) => {
   if (type === 'link' && typeof payload?.url !== 'string') {
-    throw httpError(400, 'A link item needs payload.url', 'LINK_URL_REQUIRED');
+    throw new ValidationError('A link item needs payload.url', { code: 'LINK_URL_REQUIRED' });
   }
 };
 
@@ -216,7 +183,7 @@ const eventFor = (current, fields, assigneesChanged) => {
   return changed || assigneesChanged ? 'item_updated' : null;
 };
 
-const pick = (obj, keys) => Object.fromEntries(keys.filter(k => k in obj).map(k => [k, obj[k]]));
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
 
 /** mysql2 parses JSON columns already; the string branch covers MariaDB (JSON = LONGTEXT). */
 const parseJson = (value) => {
@@ -235,4 +202,7 @@ const groupAssignees = (rows) => {
 
 const toApiItem = (row, assignees = []) => ({ ...row, payload: parseJson(row.payload), assignees });
 
-module.exports = { listItems, createItem, updateItem, deleteItem, listEvents, requireMembership, loadItem, parseJson, assertLinkHasUrl, logUnexpected, pick, requireItem, normalizeAssignees, eventFor };
+module.exports = {
+  listItems, createItem, updateItem, deleteItem, listEvents,
+  requireMembership, loadItem, parseJson, assertLinkHasUrl, pick, requireItem, normalizeAssignees, eventFor,
+};

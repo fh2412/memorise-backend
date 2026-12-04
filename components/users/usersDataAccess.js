@@ -1,29 +1,17 @@
 const db = require('../../config/db');
-const logger = require('../../middleware/logger');
-const { getFirebaseAuth } = require('../../config/firebaseAdmin');
 
 const fetchAllUsers = async () => {
     const query = `SELECT * FROM users`;
-    
-    try {
-        const [rows] = await db.query(query);
-        return rows;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting all users (${query}): ${error.message}`);
-        throw error;
-    }
+
+    const [rows] = await db.query(query);
+    return rows;
 };
 
 const fetchUserById = async (userId) => {
     const query = `SELECT * FROM users WHERE user_id = ?`;
-    
-    try {
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting user by id (${query}): ${error.message}`);
-        throw error;
-    }
+
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchUserMemories = async (userId) => {
@@ -33,37 +21,22 @@ const fetchUserMemories = async (userId) => {
         INNER JOIN user_has_memory um ON m.memory_id = um.memory_id
         WHERE um.user_id = ?`
 
-    try {
-        const [rows] = await db.query(query,[userId]);
-        return rows.length > 0 ? rows : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting users memories (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows : null;
 };
 
 const fetchUserCountry = async (userId) => {
     const query = `SELECT country FROM users WHERE user_id = ?`
 
-    try {
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting users country (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchUserStorageData = async (userId) => {
     const query = `SELECT used_storage_space AS storageUsedBytes, account_type AS accountType FROM users WHERE user_id = ?`
 
-    try {
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error selecting users country (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const searchUsersData = async (userId, searchTerm) => {
@@ -84,13 +57,8 @@ const searchUsersData = async (userId, searchTerm) => {
       LIMIT 5;
     `;
 
-    try {
-        const [results] = await db.query(query, [userId, userId, userId, escapedTerm, escapedTerm, escapedTerm]);
-        return results;
-    } catch (error) {
-        logger.error(`Data Access error; Error searching for searchterm ${escapedTerm} in users: ${error.message}`);
-        throw error;
-    }
+    const [results] = await db.query(query, [userId, userId, userId, escapedTerm, escapedTerm, escapedTerm]);
+    return results;
 };
 
 const updateUserData = async (userId, { name, bio, dob, gender, country, country_cca2, username, instagram }) => {
@@ -100,12 +68,7 @@ const updateUserData = async (userId, { name, bio, dob, gender, country, country
       WHERE user_id = ?
     `;
 
-    try {
-        await db.query(query, [name, bio, dob, gender, country, country_cca2, username, instagram, userId]);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating user (${query}): ${error.message}`);
-        throw error;
-    }
+    await db.query(query, [name, bio, dob, gender, country, country_cca2, username, instagram, userId]);
 };
 
 const updateMobileUserData = async (userId, { name, bio, dob, gender }) => {
@@ -115,34 +78,19 @@ const updateMobileUserData = async (userId, { name, bio, dob, gender }) => {
       WHERE user_id = ?
     `;
 
-    try {
-        await db.query(query, [name, bio, dob, gender, userId]);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating user (${query}): ${error.message}`);
-        throw error;
-    }
+    await db.query(query, [name, bio, dob, gender, userId]);
 };
 
 const updateUserProfilePicData = async (userId, profilepic, profilepic_thumb) => {
     const query = `UPDATE users SET profilepic = ?, profilepic_thumb = ? WHERE user_id = ?`;
 
-    try {
-        await db.query(query, [profilepic, profilepic_thumb, userId]);
-    } catch (error) {
-        logger.error(`Data Access error; Error updating users profile pic (${query}): ${error.message}`);
-        throw error;
-    }
+    await db.query(query, [profilepic, profilepic_thumb, userId]);
 };
 
 const deleteUserData = async (userId) => {
     const query = 'DELETE FROM users WHERE user_id = ?';
 
-    try {
-        await db.query(query, [userId]);
-    } catch (error) {
-        logger.error(`Data Access error; Error deleting user (${query}): ${error.message}`);
-        throw error;
-    }
+    await db.query(query, [userId]);
 };
 
 

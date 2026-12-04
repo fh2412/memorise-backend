@@ -1,5 +1,4 @@
 const { body, param } = require('express-validator');
-const logger = require('../../middleware/logger');
 
 const memoryIdParam = param('memoryId').isInt({ min: 1 }).toInt();
 const itemIdParam = param('itemId').isInt({ min: 1 }).toInt();

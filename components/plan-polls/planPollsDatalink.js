@@ -1,13 +1,6 @@
-const logger = require('../../middleware/logger');
-
 const run = async (conn, query, params = []) => {
-  try {
-    const [rows] = await conn.query(query, params);
-    return rows;
-  } catch (error) {
-    logger.error(`Data Access error; (${query.trim().split('\n')[0]}): ${error.message}`);
-    throw error;
-  }
+  const [rows] = await conn.query(query, params);
+  return rows;
 };
 
 const inList = (values) => values.map(() => '?').join(',');
@@ -80,7 +73,7 @@ const insertPollDb = (conn, itemId, s) => run(conn, `
     (item_id, multiple, max_choices, closes_at, allow_member_options, hide_results, source_item_id)
   VALUES (?, ?, ?, ?, ?, ?, ?)
 `, [itemId, s.multiple ? 1 : 0, s.maxChoices, s.closesAt, s.allowMemberOptions ? 1 : 0,
-    s.hideResults ? 1 : 0, s.sourceItemId]);
+  s.hideResults ? 1 : 0, s.sourceItemId]);
 
 const insertOptionDb = async (conn, itemId, userId, { label, location }, sortOrder) => {
   const result = await run(conn, `

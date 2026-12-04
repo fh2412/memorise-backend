@@ -1,7 +1,6 @@
 const { getFavouriteMemories, getFavouriteMemory, updateFavouriteMemory, createFavouriteMemory, deleteFavouriteMemory, deleteFavouriteMemoryAll } = require('./pinnedMemoriesService');
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const { validateFirebaseUID } = require('../../middleware/validation/validateUsers');
 const { validateMemoryId } = require('../../middleware/validation/validateMemory');
@@ -20,7 +19,6 @@ router.get('/:userId/favourite-memories', authenticateFirebaseToken, validateFir
         const favouriteMemories = await getFavouriteMemories(userId);
         res.json(favouriteMemories);
     } catch (error) {
-        logger.error(`Controller error; FAV MEMORIES GET /:userId/favourite-memories ${error.message}`);
         next(error);
     }
 });
@@ -37,7 +35,6 @@ router.get('/favourite-memory/:memoryId', validateMemoryId, handleValidationErro
         const favoriteMemory = await getFavouriteMemory(memoryId);
         res.json(favoriteMemory);
     } catch (error) {
-        logger.error(`Controller error; FAV MEMORIES GET /favourite-memory/:memoryId ${error.message}`);
         next(error);
     }
 });
@@ -63,7 +60,6 @@ router.put('/:userId/favourite-memories/:memoryId', authenticateFirebaseToken, v
         const updatedMemory = await updateFavouriteMemory(userId, memoryIdToUpdate, updatedMemoryId);
         res.json(updatedMemory);
     } catch (error) {
-        logger.error(`Controller error; FAV MEMORIES PUT /:userId/favourite-memories/:memoryId ${error.message}`);
         next(error);
     }
 });
@@ -87,10 +83,8 @@ router.post('/:userId/favourite-memories', authenticateFirebaseToken, validateFi
 
     try {
         const insertResult = await createFavouriteMemory(userId, memoryId);
-        logger.info(insertResult);
         res.status(201).json(insertResult);
     } catch (error) {
-        logger.error(`Controller error; FAV MEMORIES POST /:userId/favourite-memories ${error.message}`);
         next(error);
     }
 });
@@ -113,10 +107,8 @@ router.delete('/:userId/favourite-memories/:memoryId', authenticateFirebaseToken
 
     try {
         const deleteResult = await deleteFavouriteMemory(userId, memoryIdToDelete);
-        logger.info(deleteResult);
         res.json(deleteResult);
     } catch (error) {
-        logger.error(`Controller error; FAV MEMORIES DELETE /:userId/favourite-memories/:memoryId ${error.message}`);
         next(error);
     }
 });
@@ -133,7 +125,6 @@ router.delete('/favourite-memory/:memoryId', authenticateFirebaseToken, validate
         const result = await deleteFavouriteMemoryAll(memoryId);
         res.json(result);
     } catch (error) {
-        logger.error(`Controller error; FAV MEMORIES DELETE /favourite-memory/:memoryId ${error.message}`);
         next(error);
     }
 });

@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router({ mergeParams: true });
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const v = require('./planPollsValidators');
@@ -17,7 +16,6 @@ const handle = (label, fn) => async (req, res, next) => {
   try {
     await fn(req, res);
   } catch (error) {
-    logger.error(`Controller error; ${label} ${error.message}`);
     next(error);
   }
 };

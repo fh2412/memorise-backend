@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router({ mergeParams: true }); // :memoryId comes from the mount path
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const v = require('./planItemsValidators');
@@ -21,7 +20,6 @@ router.get('/items', authenticateFirebaseToken, v.validateListItems, handleValid
       const board = await service.listItems(req.user.uid, memoryIdOf(req));
       res.json(board);
     } catch (error) {
-      logger.error(`Controller error; GET /plan/items ${error.message}`);
       next(error);
     }
   });
@@ -37,7 +35,6 @@ router.post('/items', authenticateFirebaseToken, v.validateCreateItem, handleVal
       const item = await service.createItem(req.user.uid, memoryIdOf(req), req.body);
       res.status(201).json({ item });
     } catch (error) {
-      logger.error(`Controller error; POST /plan/items ${error.message}`);
       next(error);
     }
   });
@@ -53,7 +50,6 @@ router.patch('/items/:itemId', authenticateFirebaseToken, v.validatePatchItem, h
       const item = await service.updateItem(req.user.uid, memoryIdOf(req), itemIdOf(req), req.body);
       res.json({ item });
     } catch (error) {
-      logger.error(`Controller error; PATCH /plan/items/:itemId ${error.message}`);
       next(error);
     }
   });
@@ -69,7 +65,6 @@ router.delete('/items/:itemId', authenticateFirebaseToken, v.validateDeleteItem,
       await service.deleteItem(req.user.uid, memoryIdOf(req), itemIdOf(req));
       res.status(204).end();
     } catch (error) {
-      logger.error(`Controller error; DELETE /plan/items/:itemId ${error.message}`);
       next(error);
     }
   });
@@ -89,7 +84,6 @@ router.get('/events', authenticateFirebaseToken, v.validateListEvents, handleVal
       });
       res.json({ events });
     } catch (error) {
-      logger.error(`Controller error; GET /plan/events ${error.message}`);
       next(error);
     }
   });
