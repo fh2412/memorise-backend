@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const { validateFirebaseUID } = require('../../middleware/validation/validateUsers');
 const { validateStatsUID } = require('../../middleware/validation/validateMemorystats');
@@ -24,7 +23,6 @@ router.get('/display/:userId', authenticateFirebaseToken, validateFirebaseUID, h
             res.json({ stats: null });
         }
     } catch (error) {
-        logger.error(`Controller error; MEMORY STATS GET /display/:userId ${error.message}`);
         next(error);
     }
 });
@@ -45,7 +43,6 @@ router.get('/created/:userId', authenticateFirebaseToken, validateFirebaseUID, h
             res.json({ count: 0 });
         }
     } catch (error) {
-        logger.error(`Controller error; MEMORY STATS GET /created/:userId ${error.message}`);
         next(error);
     }
 });
@@ -68,7 +65,6 @@ router.get('/createdthisyear/:userId', authenticateFirebaseToken, validateFireba
             res.json({ message: 'No Memories created yet' });
         }
     } catch (error) {
-        logger.error(`Controller error; MEMORY STATS GET /createdthisyear/:userId ${error.message}`);
         next(error);
     }
 });
@@ -89,7 +85,6 @@ router.get('/friendcount/:userId', authenticateFirebaseToken, validateFirebaseUI
             res.json({ message: 'No friends found' });
         }
     } catch (error) {
-        logger.error(`Controller error; FRIEND COUNT GET /friendcount/:userId ${error.message}`);
         next(error);
     }
 });
@@ -106,7 +101,6 @@ router.get('/shared-memories/:user1Id/:user2Id', authenticateFirebaseToken, vali
         const sharedMemoriesCount = await getSharedMemoriesCount(user1Id, user2Id);
         res.json({ sharedMemoriesCount });
     } catch (error) {
-        logger.error(`Controller error; SHARED MEMORIES GET /shared-memories/:user1Id/:user2Id ${error.message}`);
         next(error);
     }
 });
@@ -122,7 +116,6 @@ router.get('/visitedCounties/:userId', authenticateFirebaseToken, validateFireba
         const visitedCountryList = await getVisitedCountries(userId.userId);
         res.json(visitedCountryList);
     } catch (error) {
-        logger.error(`Controller error; VISITED COUNTRY GET /visitedCounties/:userId ${error.message}`);
         next(error);
     }
 });

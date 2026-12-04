@@ -1,5 +1,4 @@
 const db = require('../../config/db');
-const logger = require('../../middleware/logger');
 
 const fetchMemoryCountFromDB = async (userId) => {
     const query = `
@@ -7,13 +6,8 @@ const fetchMemoryCountFromDB = async (userId) => {
         FROM memories
         WHERE user_id = ?`;
 
-    try {
-        const [rows] = await db.query(query, [userId]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching memory count for user (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchMemoryCountByYearFromDB = async (userId, year) => {
@@ -22,13 +16,8 @@ const fetchMemoryCountByYearFromDB = async (userId, year) => {
         FROM memories
         WHERE user_id = ? AND YEAR(memory_date) = ?`;
 
-    try {
-        const [rows] = await db.query(query, [userId, year]);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching memory count for user (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId, year]);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchAddedMemoryCountFromDB = async (userId) => {
@@ -39,13 +28,8 @@ const fetchAddedMemoryCountFromDB = async (userId) => {
             AND user_has_memory.user_id = ?
         WHERE memories.user_id = ? OR user_has_memory.user_id = ?`;
 
-    try {
-        const [[countResult]] = await db.query(query, [userId, userId, userId]);
-        return countResult.total;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching memory count for users added memories (${query}): ${error.message}`);
-        throw error;
-    }
+    const [[countResult]] = await db.query(query, [userId, userId, userId]);
+    return countResult.total;
 };
 
 const fetchFriendCountFromDB = async (userId) => {
@@ -54,13 +38,8 @@ const fetchFriendCountFromDB = async (userId) => {
         FROM friendships
         WHERE (user_id1 = ? OR user_id2 = ?) AND status = ?`;
 
-    try {
-        const [rows] = await db.query(query, [userId, userId, 'accepted']);
-        return rows.length > 0 ? rows[0] : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching friend count (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId, userId, 'accepted']);
+    return rows.length > 0 ? rows[0] : null;
 };
 
 const fetchSharedMemoriesCountFromDB = async (user1Id, user2Id) => {
@@ -77,13 +56,8 @@ const fetchSharedMemoriesCountFromDB = async (user1Id, user2Id) => {
             (m.user_id = ? AND uh1.user_id IS NOT NULL)
     `;
 
-    try {
-        const [rows] = await db.execute(query, [user1Id, user2Id, user1Id, user2Id]);
-        return rows[0]?.sharedMemoriesCount || 0;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching shared memories count (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.execute(query, [user1Id, user2Id, user1Id, user2Id]);
+    return rows[0]?.sharedMemoriesCount || 0;
 };
 
 const fetchUserVisitedCountries = async (userId) => {
@@ -99,13 +73,8 @@ const fetchUserVisitedCountries = async (userId) => {
             WHERE uhm.user_id = ?
         ) AS user_locations ON l.location_id = user_locations.location_id;`;
 
-    try {
-        const [rows] = await db.query(query, [userId, userId]);
-        return rows.length > 0 ? rows : null;
-    } catch (error) {
-        logger.error(`Data Access error; Error fetching user visited country (${query}): ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [userId, userId]);
+    return rows.length > 0 ? rows : null;
 };
 
 module.exports = {
