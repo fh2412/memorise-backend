@@ -1,4 +1,3 @@
-const logger = require('../../middleware/logger');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { groupBy, toBool } = require('../plan-shared/planDb');
 const { tripDay } = require('../plan-shared/phase');
@@ -22,7 +21,6 @@ const todayEvents = (rows, today) => {
 };
 
 const listLive = async (userId, today) => {
-  try {
     return await withTransaction(async (conn) => {
       const memories = await dl.findLiveMemoriesDb(conn, userId, today, MAX_LIVE);
       if (memories.length === 0) return [];
@@ -42,7 +40,7 @@ const listLive = async (userId, today) => {
           title_pic: m.title_pic,
           memory_date: m.memory_date,
           memory_end_date: m.memory_end_date,
-          destination_label: p.destination_label ?? null,
+          destination_label: m.destination_label ?? null,
           phase: 'live',
           is_owner: toBool(m.is_owner),
           location: m.city || m.country ? { city: m.city ?? '', country: m.country ?? '' } : null,
@@ -59,10 +57,6 @@ const listLive = async (userId, today) => {
       }
       return result;
     });
-  } catch (error) {
-    if (!error.status) logger.error(`Service error; listLive: ${error.message}`);
-    throw error;
-  }
 };
 
 module.exports = { listLive };

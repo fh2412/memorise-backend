@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router({ mergeParams: true });
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const v = require('./planAvailabilityValidators');
@@ -18,7 +17,6 @@ router.get('/', authenticateFirebaseToken, v.validateGetAvailability, handleVali
     try {
       res.json(await service.getAvailability(req.user.uid, memoryIdOf(req)));
     } catch (error) {
-      logger.error(`Controller error; GET /plan/availability ${error.message}`);
       next(error);
     }
   });
@@ -35,7 +33,6 @@ router.put('/me', authenticateFirebaseToken, v.validatePutMyAvailability, handle
       const availability = await service.setMyAvailability(req.user.uid, memoryIdOf(req), req.body);
       res.json({ availability });
     } catch (error) {
-      logger.error(`Controller error; PUT /plan/availability/me ${error.message}`);
       next(error);
     }
   });
@@ -52,7 +49,6 @@ router.put('/settings', authenticateFirebaseToken, v.validatePutSettings, handle
       const settings = await service.updateSettings(req.user.uid, memoryIdOf(req), req.body);
       res.json({ settings });
     } catch (error) {
-      logger.error(`Controller error; PUT /plan/availability/settings ${error.message}`);
       next(error);
     }
   });

@@ -1,4 +1,3 @@
-const logger = require('../../middleware/logger');
 const { listMapMemoriesDb } = require('./memoryMapDatalink');
 
 const toNumber = (value) => (value === null || value === undefined || value === '' ? NaN : Number(value));
@@ -27,13 +26,8 @@ const toMapMemory = (row) => {
 };
 
 const getMapMemories = async (userId) => {
-  try {
-    const rows = await listMapMemoriesDb(userId);
-    return rows.map(toMapMemory).filter(Boolean);
-  } catch (error) {
-    logger.error(`Service error; getMapMemories: ${error.message}`);
-    throw error;
-  }
+  const rows = await listMapMemoriesDb(userId);
+  return rows.map(toMapMemory).filter(Boolean);
 };
 
 module.exports = { getMapMemories, toMapMemory };

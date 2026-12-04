@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
-const logger = require('../../middleware/logger');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const { createActivity, getActivityDetails, getAllActivities, createUserActivity, updateActivityWithFiles, finalizeActivity, getAllUserActivities, getSuggestedActivity, getFilteredActivities, getActivityCreatorDetails, getUserActivityStats, archiveActivity, updateUserActivity, updateThumbmail, getBookmarkedActivities, updateMemoryActivity } = require('./activitiesService');
 const { validateActivityId, validateCreateActivity, validateUpdateActivity, validateUserCreateActivity } = require('../../middleware/validation/validateActivity');
@@ -13,12 +12,11 @@ const { validateFirebaseUID } = require('../../middleware/validation/validateUse
  * @route GET /
  * @description returns an array of all activities in the memorise database
  */
-router.get('/', authenticateFirebaseToken, async (req, res, next) => {
+router.get('/', authenticateFirebaseToken, async (res, next) => {
     try {
         const activities = await getAllActivities();
         res.json(activities);
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /: ${error.message}`);
         next(error);
     }
 });
@@ -28,15 +26,14 @@ router.get('/', authenticateFirebaseToken, async (req, res, next) => {
  * @route GET /userActivities/:userId
  * @description returns an array of all activities in the memorise database from a user by ID
  */
-router.get('/userActivities/:userId', authenticateFirebaseToken, validateFirebaseUID, async (req, res) => {
+router.get('/userActivities/:userId', authenticateFirebaseToken, validateFirebaseUID, async (req, res, next) => {
     const userId = req.params.userId;
 
     try {
         const activities = await getAllUserActivities(userId);
         res.json(activities);
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /userActivities/:userId: ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -45,7 +42,7 @@ router.get('/userActivities/:userId', authenticateFirebaseToken, validateFirebas
  * @route GET /:activityId
  * @description returns a activity by the provided activity id
  */
-router.get('/details/:activityId', authenticateFirebaseToken, validateActivityId, handleValidationErrors, async (req, res) => {
+router.get('/details/:activityId', authenticateFirebaseToken, validateActivityId, handleValidationErrors, async (req, res, next) => {
     const activityId = req.params.activityId;
 
     try {
@@ -57,8 +54,7 @@ router.get('/details/:activityId', authenticateFirebaseToken, validateActivityId
         
         res.json(activity);
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /activities/:activityId: ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -67,7 +63,7 @@ router.get('/details/:activityId', authenticateFirebaseToken, validateActivityId
  * @route GET /creatorDetails/:activityId/:userId
  * @description returns the creators name and the count of memories this activity has
  */
-router.get('/creatorDetails/:activityId/:userId', authenticateFirebaseToken, validateActivityId, handleValidationErrors, async (req, res) => {
+router.get('/creatorDetails/:activityId/:userId', authenticateFirebaseToken, validateActivityId, handleValidationErrors, async (req, res, next) => {
     const activityId = req.params.activityId;
     const userId = req.params.userId;
 
@@ -80,8 +76,7 @@ router.get('/creatorDetails/:activityId/:userId', authenticateFirebaseToken, val
         
         res.json(response);
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /activities/:activityId: ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+       next(error);
     }
 });
 
@@ -90,7 +85,7 @@ router.get('/creatorDetails/:activityId/:userId', authenticateFirebaseToken, val
  * @route GET /suggestedActivities/:userId
  * @description returns a list of suggested activities for a user
  */
-router.get('/suggestedActivities/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/suggestedActivities/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     try {
         const activity = await getSuggestedActivity(userId);
@@ -100,8 +95,7 @@ router.get('/suggestedActivities/:userId', authenticateFirebaseToken, validateFi
             res.status(404).json({ message: 'No suggested Activities found for this User' });
         }
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /suggestedActivities/:userId ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -110,7 +104,7 @@ router.get('/suggestedActivities/:userId', authenticateFirebaseToken, validateFi
  * @route GET /bookmarkedActivities/:userId
  * @description returns a list of bookmarked activities for a user
  */
-router.get('/bookmarkedActivities/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/bookmarkedActivities/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     try {
         const activity = await getBookmarkedActivities(userId);
@@ -120,8 +114,7 @@ router.get('/bookmarkedActivities/:userId', authenticateFirebaseToken, validateF
             res.status(404).json({ message: 'No bookmarked Activities found for this User' });
         }
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /bookmarkedActivities/:userId ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -130,7 +123,7 @@ router.get('/bookmarkedActivities/:userId', authenticateFirebaseToken, validateF
  * @route GET /activities/filtered
  * @description Returns activities filtered by multiple criteria including location, distance, tags, group size, price, season, weather, and name
  */
-router.get('/filtered', authenticateFirebaseToken, async (req, res) => {
+router.get('/filtered', authenticateFirebaseToken, async (req, res, next) => {
     try {
         // Extract filter parameters from query params
         const filter = {
@@ -150,8 +143,7 @@ router.get('/filtered', authenticateFirebaseToken, async (req, res) => {
         const activities = await getFilteredActivities(filter, userId);
         res.json(activities);
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /filtered: ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -160,14 +152,13 @@ router.get('/filtered', authenticateFirebaseToken, async (req, res) => {
  * @route GET /activities/stats
  * @description Returns number of activities created by a user and the total amount of stars received on them
  */
-router.get('/stats/:userId', authenticateFirebaseToken, async (req, res) => {
+router.get('/stats/:userId', authenticateFirebaseToken, async (req, res, next) => {
     const userId = req.params.userId;
     try {
         const stats = await getUserActivityStats(userId);
         res.json(stats);
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY GET /stats: ${error.message}`);
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -182,7 +173,6 @@ router.post('/add-activity', authenticateFirebaseToken, validateCreateActivity, 
         const activityId = await createActivity(title);
         res.json({ message: 'Activity created successfully', activityId: activityId });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY POST /add-activity: ${error.message}`);
         next(error);
     }
 });
@@ -192,7 +182,7 @@ router.post('/add-activity', authenticateFirebaseToken, validateCreateActivity, 
  * @route POST /add-user-ctivity
  * @description Creates a new activity with all details
  */
-router.post('/add-user-activity', authenticateFirebaseToken, validateUserCreateActivity, handleValidationErrors, async (req, res) => {
+router.post('/add-user-activity', authenticateFirebaseToken, validateUserCreateActivity, handleValidationErrors, async (req, res, next) => {
     const { title, description, groupSizeMin, groupSizeMax, indoor, costs, location, websiteUrl, seasons, weathers, leadMemoryId } = req.body;
     try {
         const creatorId = req.user.uid;
@@ -207,8 +197,7 @@ router.post('/add-user-activity', authenticateFirebaseToken, validateUserCreateA
             activityId: result.activityId
         });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY POST /add-activity: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -217,7 +206,7 @@ router.post('/add-user-activity', authenticateFirebaseToken, validateUserCreateA
  * @route PUT /update-activity/:id
  * @description Updates an activity with file URLs
  */
-router.put('/update-activity/:id', authenticateFirebaseToken, validateUpdateActivity, handleValidationErrors, async (req, res) => {
+router.put('/update-activity/:id', authenticateFirebaseToken, validateUpdateActivity, handleValidationErrors, async (req, res, next) => {
     const { id } = req.params;
     const { titlePictureUrl } = req.body;
 
@@ -226,8 +215,7 @@ router.put('/update-activity/:id', authenticateFirebaseToken, validateUpdateActi
         await updateActivityWithFiles(id, titlePictureUrl);
         res.json({ message: 'Activity updated with files successfully' });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY PUT /update-activity/${id}: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -236,15 +224,14 @@ router.put('/update-activity/:id', authenticateFirebaseToken, validateUpdateActi
  * @route PUT /archive-activity/:id
  * @description Archives an existing activity so it no longer gets shown
  */
-router.put('/archive-activity/:id', authenticateFirebaseToken, handleValidationErrors, async (req, res) => {
+router.put('/archive-activity/:id', authenticateFirebaseToken, handleValidationErrors, async (req, res, next) => {
     const { id } = req.params;
 
     try {
         await archiveActivity(id);
         res.json({ message: 'Activity arcived successfully' });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY PUT /archive-activity/${id}: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -253,7 +240,7 @@ router.put('/archive-activity/:id', authenticateFirebaseToken, handleValidationE
  * @route PUT /update-thumbmail/:id
  * @description Updates the thumbmails url after it got changed
  */
-router.put('/update-thumbmail/:id', authenticateFirebaseToken, handleValidationErrors, async (req, res) => {
+router.put('/update-thumbmail/:id', authenticateFirebaseToken, handleValidationErrors, async (req, res, next) => {
     const { id } = req.params;
     const { imageUrl } = req.body;
 
@@ -261,8 +248,7 @@ router.put('/update-thumbmail/:id', authenticateFirebaseToken, handleValidationE
         await updateThumbmail(id, imageUrl);
         res.json({ message: 'Activity Thumbmail updated successfully' });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY PUT /update-thumbmail/${id}: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -271,7 +257,7 @@ router.put('/update-thumbmail/:id', authenticateFirebaseToken, handleValidationE
  * @route PUT /update-user-activity/:activityId
  * @description Updates an existing activity with new details
  */
-router.put('/update-user-activity/:activityId', authenticateFirebaseToken, validateUserCreateActivity, handleValidationErrors, async (req, res) => {
+router.put('/update-user-activity/:activityId', authenticateFirebaseToken, validateUserCreateActivity, handleValidationErrors, async (req, res, next) => {
     const activityId = parseInt(req.params.activityId, 10);
     const { title, description, groupSizeMin, groupSizeMax, indoor_outdoor_flag, costs, websiteUrl, season, weather, location, leadMemoryId } = req.body;
 
@@ -298,8 +284,7 @@ router.put('/update-user-activity/:activityId', authenticateFirebaseToken, valid
 
         res.json({ message: 'Activity updated successfully' });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY PUT /update-user-activity: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -308,7 +293,7 @@ router.put('/update-user-activity/:activityId', authenticateFirebaseToken, valid
  * @route PUT /update-memory-activity/:memoryId
  * @description Updates the activity assotiated with a memory
  */
-router.put('/update-memory-activity/:memoryId', authenticateFirebaseToken, handleValidationErrors, async (req, res) => {
+router.put('/update-memory-activity/:memoryId', authenticateFirebaseToken, handleValidationErrors, async (req, res, next) => {
     const memoryId = parseInt(req.params.memoryId, 10);
     const { activityId } = req.body;
 
@@ -317,8 +302,7 @@ router.put('/update-memory-activity/:memoryId', authenticateFirebaseToken, handl
 
         res.json({ message: 'Memory Activity updated successfully' });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY PUT /update-memory-activity: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -327,7 +311,7 @@ router.put('/update-memory-activity/:memoryId', authenticateFirebaseToken, handl
  * @route POST /finalize-activity/:id
  * @description Finalizes activity creation (optional cleanup steps)
  */
-router.post('/finalize-activity/:id', authenticateFirebaseToken, async (req, res) => {
+router.post('/finalize-activity/:id', authenticateFirebaseToken, async (req, res, next) => {
     const { id } = req.params;
 
     try {
@@ -335,8 +319,7 @@ router.post('/finalize-activity/:id', authenticateFirebaseToken, async (req, res
         await finalizeActivity(id);
         res.json({ message: 'Activity finalized successfully' });
     } catch (error) {
-        logger.error(`Controller error; ACTIVITY POST /finalize-activity/${id}: ${error.message}`);
-        res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 });
 

@@ -1,13 +1,6 @@
-const logger = require('../../middleware/logger');
-
 const run = async (conn, query, params = []) => {
-  try {
-    const [rows] = await conn.query(query, params);
-    return rows;
-  } catch (error) {
-    logger.error(`Data Access error; (${query.trim().split('\n')[0]}): ${error.message}`);
-    throw error;
-  }
+  const [rows] = await conn.query(query, params);
+  return rows;
 };
 
 const inList = (values) => values.map(() => '?').join(',');

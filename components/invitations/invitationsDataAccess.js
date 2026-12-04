@@ -1,5 +1,4 @@
 const db = require('../../config/db');
-const logger = require('../../middleware/logger');
 
 const getValidInviteByMemoryId = async (memoryId) => {
     const query = `
@@ -11,13 +10,8 @@ const getValidInviteByMemoryId = async (memoryId) => {
         LIMIT 1
     `;
 
-    try {
-        const [rows] = await db.query(query, [memoryId]);
-        return rows[0] || null;
-    } catch (error) {
-        logger.error(`Data Access error; Error in getValidInviteByMemoryId: ${error.message}`);
-        throw error;
-    }
+    const [rows] = await db.query(query, [memoryId]);
+    return rows[0] || null;
 };
 
 const createInvite = async (invite) => {
@@ -32,20 +26,16 @@ const createInvite = async (invite) => {
         VALUES (?, ?, ?, ?, ?)
     `;
 
-    try {
-        await db.query(
-            query,
-            [
-                invite.memory_id,
-                invite.invite_token,
-                invite.created_by,
-                invite.expires_at,
-                invite.max_uses
-            ]);
-    } catch (error) {
-        logger.error(`Data Access error; Error in createInvite: ${error.message}`);
-        throw error;
-    }
+    await db.query(
+        query,
+        [
+            invite.memory_id,
+            invite.invite_token,
+            invite.created_by,
+            invite.expires_at,
+            invite.max_uses
+        ]);
+
 };
 
 const getMemoryTitleByInviteToken = async (inviteToken) => {
@@ -60,7 +50,6 @@ const getMemoryTitleByInviteToken = async (inviteToken) => {
     `;
 
     const [rows] = await db.execute(query, [inviteToken]);
-
     return rows[0] || null;
 };
 
@@ -75,7 +64,6 @@ const getValidInviteWithMemory = async (token) => {
           AND (max_uses IS NULL OR current_uses < max_uses)
         LIMIT 1
     `;
-
     const [rows] = await db.execute(query, [token]);
     return rows[0] || null;
 };
@@ -86,7 +74,6 @@ const addUserToMemory = async (userId, memoryId, status) => {
         INSERT INTO user_has_memory (user_id, memory_id, status)
         VALUES (?, ?, ?)
     `;
-
     await db.execute(query, [userId, memoryId, status]);
 };
 
@@ -97,7 +84,6 @@ const incrementInviteUsage = async (inviteId) => {
         SET current_uses = current_uses + 1
         WHERE invite_id = ?
     `;
-
     await db.execute(query, [inviteId]);
 };
 

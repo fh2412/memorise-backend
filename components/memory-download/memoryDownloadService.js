@@ -1,7 +1,7 @@
 const { ZipArchive } = require('archiver');
 const db = require('../../config/db');
 const logger = require('../../middleware/logger');
-const { httpError } = require('../../middleware/errorHandling/httpError');
+const { NotFoundError, ForbiddenError, AuthenticationError } = require('../../middleware/errorHandling/customErrors');
 const { canUserAccessMemoryDb, memoryExistsDb } = require('../memory-uploads/memoryUploadsDatalink');
 const { getMemoryTitleDb, listPhotosForDownloadDb } = require('./memoryDownloadDatalink');
 const { createTicket, verifyTicket, TICKET_TTL_SECONDS } = require('./memoryDownloadTicket');
@@ -16,35 +16,36 @@ const getBucket = () => {
   return name ? storage.bucket(name) : storage.bucket();
 };
 
-/** Creator + members only (same rule as viewing photos). */
+/**
+ * Creator + members only (same rule as viewing photos).
+ * @throws {NotFoundError} memory doesn't exist / has no photos
+ * @throws {ForbiddenError} user is not a member
+ */
 const loadDownload = async (memoryId, userId, photoIds) => {
   if (!(await canUserAccessMemoryDb(db, memoryId, userId))) {
-    if (!(await memoryExistsDb(db, memoryId))) throw httpError(404, 'Memory not found', 'MEMORY_NOT_FOUND');
-    throw httpError(403, 'No permission for this memory', 'FORBIDDEN');
+    if (!(await memoryExistsDb(db, memoryId))) {
+      throw new NotFoundError('Memory not found', { code: 'MEMORY_NOT_FOUND' });
+    }
+    throw new ForbiddenError('No permission for this memory'); // code: FORBIDDEN
   }
 
   const [title, photos] = await Promise.all([
     getMemoryTitleDb(db, memoryId),
     listPhotosForDownloadDb(db, memoryId, photoIds?.length ? photoIds : null),
   ]);
-  if (photos.length === 0) throw httpError(404, 'No photos to download', 'NO_PHOTOS');
+  if (photos.length === 0) throw new NotFoundError('No photos to download', { code: 'NO_PHOTOS' });
   return { title, photos };
 };
 
 /** Step 1 (app, with Bearer token): validates everything, returns a 2-minute ticket. */
 const createDownloadTicket = async (memoryId, userId, photoIds) => {
-  try {
-    const { photos } = await loadDownload(memoryId, userId, photoIds);
-    return {
-      ticket: createTicket(memoryId, userId),
-      fileCount: photos.length,
-      totalBytes: photos.reduce((sum, p) => sum + p.sizeBytes, 0),
-      expiresInSeconds: TICKET_TTL_SECONDS,
-    };
-  } catch (error) {
-    if (!error.status) logger.error(`Service error; createDownloadTicket: ${error.message}`);
-    throw error;
-  }
+  const { photos } = await loadDownload(memoryId, userId, photoIds);
+  return {
+    ticket: createTicket(memoryId, userId),
+    fileCount: photos.length,
+    totalBytes: photos.reduce((sum, p) => sum + Number(p.sizeBytes), 0),
+    expiresInSeconds: TICKET_TTL_SECONDS,
+  };
 };
 
 /**
@@ -52,10 +53,18 @@ const createDownloadTicket = async (memoryId, userId, photoIds) => {
  * - No compression (store): JPEG/HEIC don't get smaller, level 9 only burned CPU.
  * - One file at a time straight from Storage → constant memory, any memory size.
  * - Errors/aborts end the response instead of crashing the process.
+ *
+ * Errors thrown BEFORE the first byte go to the central errorHandler (JSON).
+ * Once streaming has started, the headers are out and the response can only be
+ * cut off, so those failures are logged here (this is the only place they are logged).
+ *
+ * @throws {AuthenticationError} ticket invalid or expired
  */
 const streamDownload = async ({ memoryId, ticket, photoIds, res }) => {
   const verified = verifyTicket(ticket, memoryId);
-  if (!verified) throw httpError(401, 'Download link expired. Please try again.', 'TICKET_INVALID');
+  if (!verified) {
+    throw new AuthenticationError('Download link expired. Please try again.', { code: 'TICKET_INVALID' });
+  }
 
   const { title, photos } = await loadDownload(memoryId, verified.userId, photoIds);
   const names = buildEntryNames(photos);
@@ -70,30 +79,34 @@ const streamDownload = async ({ memoryId, ticket, photoIds, res }) => {
 
   const archive = new ZipArchive({ store: true });
   let stopped = false;
+  let currentSource = null;
   let resolveStopped;
-  const stoppedPromise = new Promise(resolve => { resolveStopped = resolve; });
+  const stoppedPromise = new Promise((resolve) => { resolveStopped = resolve; });
 
-  const stop = (reason) => {
+  // 'warn' = expected (client left), 'error' = our side failed (Storage/archive)
+  const stop = (reason, level = 'warn') => {
     if (stopped) return;
     stopped = true;
-    if (reason) logger.warn(`Download of memory ${memoryId} stopped: ${reason}`);
+    logger[level]({ memoryId, reason }, 'Memory download stopped');
+    currentSource?.destroy();
     archive.abort();
     res.destroy();
     resolveStopped();
   };
 
-  archive.on('warning', err => logger.warn(`ZIP warning (memory ${memoryId}): ${err.message}`));
-  archive.on('error', err => stop(`archive error: ${err.message}`));
+  archive.on('warning', (err) => logger.warn({ memoryId, reason: err.message }, 'ZIP warning'));
+  archive.on('error', (err) => stop(`archive error: ${err.message}`, 'error'));
   res.on('close', () => { if (!res.writableFinished) stop('client disconnected'); });
   archive.pipe(res);
 
   const bucket = getBucket();
   for (let i = 0; i < photos.length && !stopped; i++) {
     const photo = photos[i];
-    const entryDone = new Promise(resolve => archive.once('entry', resolve));
+    const entryDone = new Promise((resolve) => archive.once('entry', resolve));
 
     const source = bucket.file(photo.storagePath).createReadStream();
-    source.on('error', err => stop(`reading ${photo.storagePath}: ${err.message}`));
+    currentSource = source;
+    source.on('error', (err) => stop(`reading ${photo.storagePath}: ${err.message}`, 'error'));
     archive.append(source, { name: names[i], date: photo.createdAt });
 
     await Promise.race([entryDone, stoppedPromise]);

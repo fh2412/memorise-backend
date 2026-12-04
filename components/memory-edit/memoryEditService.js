@@ -1,84 +1,87 @@
-const logger = require('../../middleware/logger');
-const { httpError } = require('../../middleware/errorHandling/httpError');
-const { withTransaction, canUserAccessMemoryDb, lockMemoryDb } = require('../memory-uploads/memoryUploadsDatalink');
+const { NotFoundError, ForbiddenError, ValidationError } = require('../../middleware/errorHandling/customErrors');// Pfad anpassen
+const { withTransaction } = require('../../config/transaction'); // oder weiterhin aus memoryUploadsDatalink
+const { canUserAccessMemoryDb, lockMemoryDb } = require('../memory-uploads/memoryUploadsDatalink');
 const { findExistingUserIdsDb, findPlaceholdersOfMemoryDb } = require('../memory-create/memoryCreateDatalink');
 const editDl = require('./memoryEditDatalink');
 const { addUserToMemory, createPlaceholderAndAssignToMemory, deletePlaceholderFromMemoryDL } = require('../memories/memoriesDataAccess');
 const { insertLocation } = require('../locations/locationsDataAccess');
-const datesDl = require('./memoryEditDatalink');
 const planDl = require('../plan-items/planItemsDatalink');
-
 
 const NO_LOCATION_ID = 1;
 
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
-/** 404 if missing, 403 if the user is neither creator nor member. Locks the memory row. */
+/**
+ * Lockt die Memory-Zeile.
+ * @throws {NotFoundError} Memory existiert nicht
+ * @throws {ForbiddenError} User ist weder Creator noch Mitglied
+ */
 const lockAccessibleMemory = async (conn, memoryId, userId) => {
   const memory = await lockMemoryDb(conn, memoryId);
-  if (!memory) throw httpError(404, 'Memory not found', 'MEMORY_NOT_FOUND');
+  if (!memory) throw new NotFoundError('Memory not found', { code: 'MEMORY_NOT_FOUND' });
   if (!(await canUserAccessMemoryDb(conn, memoryId, userId))) {
-    throw httpError(403, 'No permission for this memory', 'FORBIDDEN');
+    throw new ForbiddenError('No permission for this memory');
   }
   return memory;
 };
 
 /**
- * Saves title, description, dates, location and crew in ONE transaction.
+ * Speichert Titel, Beschreibung, Datum, Ort und Crew in EINER Transaktion.
  *
- * - `location` missing → unchanged · null → removed · object → NEW location row
- *   (never updated in place: rows can be shared with activities)
- * - `crew` missing → unchanged · array → the complete desired crew (server computes the diff)
+ * - `location` fehlt → unverändert · null → entfernt · Objekt → NEUE Location-Zeile
+ *   (nie in-place geändert: Zeilen können mit Activities geteilt sein)
+ * - `crew` fehlt → unverändert · Array → die komplette Soll-Crew (der Server berechnet das Diff)
+ *
+ * @throws {ValidationError} ungültiger Titel / unbekannte Crew-Mitglieder oder Platzhalter
  */
-const updateMemoryDetails = async (memoryId, userId, input) => {
-  try {
-    return await withTransaction(async (conn) => {
-      const memory = await lockAccessibleMemory(conn, memoryId, userId);
+const updateMemoryDetails = (memoryId, userId, input) =>
+  withTransaction(async (conn) => {
+    const memory = await lockAccessibleMemory(conn, memoryId, userId);
 
-      const startDate = input.startDate ?? null;
-      const endDate = startDate ? (input.endDate ?? startDate) : null;
-      await editDl.updateMemoryFieldsDb(conn, memoryId, {
-        title: input.title.trim(),
-        text: input.description ?? '',
-        startDate,
-        endDate,
-      });
+    const title = typeof input.title === 'string' ? input.title.trim() : '';
+    if (!title) throw new ValidationError('Title is required', { code: 'INVALID_TITLE' });
 
-      let locationId = memory.locationId;
-      if (hasOwn(input, 'location')) {
-        locationId = input.location
-          ? await insertLocation({
-              latitude: input.location.lat,
-              longitude: input.location.lng,
-              country: input.location.country ?? '',
-              city: input.location.city ?? '',
-              countryCode: input.location.countryCode ?? '',
-            }, conn)
-          : NO_LOCATION_ID;
-        await editDl.setMemoryLocationDb(conn, memoryId, locationId);
-      }
-
-      if (Array.isArray(input.crew)) {
-        await syncCrew(conn, memoryId, String(memory.userId), userId, input.crew);
-      }
-
-      const placeholders = await findPlaceholdersOfMemoryDb(conn, memoryId);
-      return {
-        memoryId,
-        locationId,
-        placeholders: placeholders.map(p => ({ id: p.id, name: p.name })),
-      };
+    const startDate = input.startDate ?? null;
+    const endDate = startDate ? (input.endDate ?? startDate) : null;
+    await editDl.updateMemoryFieldsDb(conn, memoryId, {
+      title,
+      text: input.description ?? '',
+      startDate,
+      endDate,
     });
-  } catch (error) {
-    if (!error.status) logger.error(`Service error; updateMemoryDetails: ${error.message}`);
-    throw error;
-  }
-};
+
+    let locationId = memory.locationId;
+    if (hasOwn(input, 'location')) {
+      locationId = input.location
+        ? await insertLocation({
+            latitude: input.location.lat,
+            longitude: input.location.lng,
+            country: input.location.country ?? '',
+            city: input.location.city ?? '',
+            countryCode: input.location.countryCode ?? '',
+          }, conn)
+        : NO_LOCATION_ID;
+      await editDl.setMemoryLocationDb(conn, memoryId, locationId);
+    }
+
+    if (Array.isArray(input.crew)) {
+      await syncCrew(conn, memoryId, String(memory.userId), userId, input.crew);
+    }
+
+    const placeholders = await findPlaceholdersOfMemoryDb(conn, memoryId);
+    return {
+      memoryId,
+      locationId,
+      placeholders: placeholders.map((p) => ({ id: p.id, name: p.name })),
+    };
+  });
 
 /**
- * Brings the crew in line with the desired list.
- * Creator and requester are never removed (a member saving the form can't kick themselves out by accident).
- * Retries are safe: re-sent new placeholder names replace the ones from the first attempt.
+ * Bringt die Crew auf den Soll-Stand.
+ * Creator und Requester werden nie entfernt (ein Mitglied kann sich beim Speichern nicht versehentlich rauswerfen).
+ * Retries sind sicher: erneut gesendete neue Platzhalter-Namen ersetzen die aus dem ersten Versuch.
+ *
+ * @throws {ValidationError} unbekannter Platzhalter / unbekanntes Crew-Mitglied / leerer Platzhalter-Name
  */
 const syncCrew = async (conn, memoryId, creatorId, requesterId, crew) => {
   const desiredUsers = new Set();
@@ -90,27 +93,31 @@ const syncCrew = async (conn, memoryId, creatorId, requesterId, crew) => {
       if (entry.userId !== creatorId) desiredUsers.add(entry.userId);
     } else if (entry.placeholderId) {
       keepPlaceholders.add(entry.placeholderId);
-    } else if (entry.placeholderName) {
-      newPlaceholderNames.push(entry.placeholderName.trim());
+    } else if (entry.placeholderName !== undefined) {
+      const name = typeof entry.placeholderName === 'string' ? entry.placeholderName.trim() : '';
+      if (!name) {
+        throw new ValidationError('Placeholder name must not be empty', { code: 'INVALID_PLACEHOLDER_NAME' });
+      }
+      newPlaceholderNames.push(name);
     }
   }
 
   const currentUsers = new Set(await editDl.listMemoryUserIdsDb(conn, memoryId));
-  const currentPlaceholders = new Set((await findPlaceholdersOfMemoryDb(conn, memoryId)).map(p => p.id));
+  const currentPlaceholders = new Set((await findPlaceholdersOfMemoryDb(conn, memoryId)).map((p) => p.id));
 
-  if ([...keepPlaceholders].some(id => !currentPlaceholders.has(id))) {
-    throw httpError(400, 'Unknown placeholder', 'PLACEHOLDER_NOT_FOUND');
+  if ([...keepPlaceholders].some((id) => !currentPlaceholders.has(id))) {
+    throw new ValidationError('Unknown placeholder', { code: 'PLACEHOLDER_NOT_FOUND' });
   }
 
-  const toAdd = [...desiredUsers].filter(id => !currentUsers.has(id));
+  const toAdd = [...desiredUsers].filter((id) => !currentUsers.has(id));
   const existing = new Set(await findExistingUserIdsDb(conn, toAdd));
-  if (toAdd.some(id => !existing.has(id))) {
-    throw httpError(400, 'Unknown crew member', 'CREW_USER_NOT_FOUND');
+  if (toAdd.some((id) => !existing.has(id))) {
+    throw new ValidationError('Unknown crew member', { code: 'CREW_USER_NOT_FOUND' });
   }
 
   const protectedIds = new Set([creatorId, requesterId]);
-  const toRemove = [...currentUsers].filter(id => !desiredUsers.has(id) && !protectedIds.has(id));
-  const placeholdersToRemove = [...currentPlaceholders].filter(id => !keepPlaceholders.has(id));
+  const toRemove = [...currentUsers].filter((id) => !desiredUsers.has(id) && !protectedIds.has(id));
+  const placeholdersToRemove = [...currentPlaceholders].filter((id) => !keepPlaceholders.has(id));
 
   for (const id of toAdd) await addUserToMemory(id, memoryId, conn);
   for (const id of toRemove) await editDl.removeUserFromMemoryDb(conn, memoryId, id);
@@ -122,51 +129,45 @@ const syncCrew = async (conn, memoryId, creatorId, requesterId, crew) => {
   return { added: toAdd, removed: toRemove, placeholdersRemoved: placeholdersToRemove, placeholdersAdded: newPlaceholderNames };
 };
 
-/** Placeholders of a memory (for the crew selector on the edit page). */
-const listPlaceholders = async (memoryId, userId) => {
-  try {
-    return await withTransaction(async (conn) => {
-      await lockAccessibleMemory(conn, memoryId, userId);
-      const rows = await findPlaceholdersOfMemoryDb(conn, memoryId);
-      return rows.map(p => ({ id: p.id, name: p.name }));
-    });
-  } catch (error) {
-    if (!error.status) logger.error(`Service error; listPlaceholders: ${error.message}`);
-    throw error;
-  }
-};
+/** Platzhalter einer Memory (für den Crew-Selector auf der Edit-Seite). */
+const listPlaceholders = (memoryId, userId) =>
+  withTransaction(async (conn) => {
+    await lockAccessibleMemory(conn, memoryId, userId);
+    const rows = await findPlaceholdersOfMemoryDb(conn, memoryId);
+    return rows.map((p) => ({ id: p.id, name: p.name }));
+  });
 
 /**
- * Sets or clears the dates of a memory. Owner only.
- * Setting dates is what "locks" a plan; clearing them returns it to the planning phase.
+ * Setzt oder löscht die Daten einer Memory. Nur Owner.
+ * Das Setzen der Daten "sperrt" einen Plan; Löschen führt ihn zurück in die Planungsphase.
+ *
+ * @throws {NotFoundError} Memory existiert nicht oder User ist kein Mitglied (Existenz wird nicht verraten)
+ * @throws {ForbiddenError} Mitglied, aber nicht Owner
  */
-const updateMemoryDates = async (userId, memoryId, { startDate, endDate }) => {
+const updateMemoryDates = (userId, memoryId, { startDate, endDate }) => {
   const start = startDate ?? null;
   const end = start ? (endDate ?? start) : null;
 
-  try {
-    return await withTransaction(async (conn) => {
-      const current = await datesDl.findMemoryDatesForUpdateDb(conn, memoryId);
-      const membership = current ? await planDl.findMembershipDb(conn, memoryId, userId) : null;
-      if (!membership) throw httpError(404, 'Memory not found', 'MEMORY_NOT_FOUND');
-      if (!membership.isCreator) throw httpError(403, 'Only the plan owner can set the dates', 'DATES_OWNER_ONLY');
+  return withTransaction(async (conn) => {
+    const current = await editDl.findMemoryDatesForUpdateDb(conn, memoryId);
+    const membership = current ? await planDl.findMembershipDb(conn, memoryId, userId) : null;
+    if (!membership) throw new NotFoundError('Memory not found', { code: 'MEMORY_NOT_FOUND' });
+    if (!membership.isCreator) {
+      throw new ForbiddenError('Only the plan owner can set the dates', { code: 'DATES_OWNER_ONLY' });
+    }
 
-      const changed = current.memory_date !== start || current.memory_end_date !== end;
-      if (changed) {
-        await datesDl.updateMemoryDatesDb(conn, memoryId, start, end);
-        await planDl.insertEventDb(conn, {
-          memoryId,
-          userId,
-          action: start ? 'dates_set' : 'dates_cleared',
-          itemTitle: start ? `${start}/${end}` : null,   // ISO interval, formatted by the feed
-        });
-      }
-      return { memoryId, startDate: start, endDate: end, changed };
-    });
-  } catch (error) {
-    if (!error.status) logger.error(`Service error; updateMemoryDates: ${error.message}`);
-    throw error;
-  }
+    const changed = current.memory_date !== start || current.memory_end_date !== end;
+    if (changed) {
+      await editDl.updateMemoryDatesDb(conn, memoryId, start, end);
+      await planDl.insertEventDb(conn, {
+        memoryId,
+        userId,
+        action: start ? 'dates_set' : 'dates_cleared',
+        itemTitle: start ? `${start}/${end}` : null, // ISO-Intervall, vom Feed formatiert
+      });
+    }
+    return { memoryId, startDate: start, endDate: end, changed };
+  });
 };
 
 module.exports = { updateMemoryDetails, listPlaceholders, syncCrew, updateMemoryDates };

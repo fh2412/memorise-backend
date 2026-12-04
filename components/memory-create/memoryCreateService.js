@@ -1,5 +1,4 @@
-const logger = require('../../middleware/logger');
-const { httpError } = require('../../middleware/errorHandling/httpError');
+const { ValidationError } = require('../../middleware/errorHandling/customErrors');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { reserveQuota, openUploadSession } = require('../memory-uploads/memoryUploadsService');
 const createDl = require('./memoryCreateDatalink');
@@ -8,31 +7,36 @@ const { insertLocation } = require('../locations/locationsDataAccess');
 
 const NO_LOCATION_ID = 1;
 const NO_ACTIVITY_ID = 1;
+const CREATE_REQUEST_KEY = 'uq_memories_create_request';
+
+const isDuplicateCreateRequest = (error) =>
+  error.code === 'ER_DUP_ENTRY' && String(error.message).includes(CREATE_REQUEST_KEY);
 
 /**
  * Creates a memory incl. location, crew (friends + placeholders) and – optionally –
  * an upload session, all in ONE transaction.
  *
  * Used by:
- *  - the create page (finished memory: dates, location, photos)
- *  - the plan page   (planned memory: title + crew only)
+ * - the create page (finished memory: dates, location, photos)
+ * - the plan page (planned memory: title + crew only)
  *
  * Idempotent per (user, requestId).
+ *
+ * @throws {ValidationError} unknown crew member / invalid placeholder name
  */
 const createMemoryWithDetails = async (userId, input) => {
   try {
-    return await withTransaction(conn => createInTransaction(conn, userId, input));
+    return await withTransaction((conn) => createInTransaction(conn, userId, input));
   } catch (error) {
-    // Two identical requests at the same moment: the second hits the unique key → return the first.
-    if (error.code === 'ER_DUP_ENTRY' && String(error.message).includes('uq_memories_create_request')) {
-      return withTransaction(async conn => {
-        const existing = await createDl.findMemoryByRequestIdDb(conn, userId, input.requestId);
-        if (!existing) throw error;
-        return replayResult(conn, userId, existing);
-      });
-    }
-    if (!error.status) logger.error(`Service error; createMemoryWithDetails: ${error.message}`);
-    throw error;
+    // Everything else goes to the central errorHandler, which logs it once.
+    if (!isDuplicateCreateRequest(error)) throw error;
+
+    // Two identical requests at the same moment: the second hits the unique key -> return the first.
+    return withTransaction(async (conn) => {
+      const existing = await createDl.findMemoryByRequestIdDb(conn, userId, input.requestId);
+      if (!existing) throw error;
+      return replayResult(conn, userId, existing);
+    });
   }
 };
 
@@ -62,13 +66,13 @@ const createInTransaction = async (conn, userId, input) => {
   const endDate = input.endDate ?? startDate;
 
   const memoryId = await createMemoryInDB({
-    creator_id: userId,                 // from the token, never from the body
+    creator_id: userId, // from the token, never from the body
     title: input.title,
     description: input.description ?? '',
     location_id: locationId,
     memory_date: startDate,
     memory_end_date: endDate,
-    title_pic: '',                      // set by registerPhoto (isCover)
+    title_pic: '', // set by registerPhoto (isCover)
     activity_id: activityId,
     create_request_id: input.requestId,
   }, conn);
@@ -114,7 +118,7 @@ const replayResult = async (conn, userId, existing) => {
     memoryId: existing.memoryId,
     locationId: existing.locationId,
     activityId: existing.activityId,
-    placeholders: placeholders.map(p => ({ id: p.id, name: p.name })),
+    placeholders: placeholders.map((p) => ({ id: p.id, name: p.name })),
     uploadSessionId,
     storageUsedBytes: null,
   };
@@ -124,20 +128,28 @@ const replayResult = async (conn, userId, existing) => {
 const normalizeCrew = (creatorId, crew = []) => {
   const userIds = new Set();
   const placeholderNames = [];
+
   for (const entry of crew) {
     if (entry.userId) {
       if (entry.userId !== creatorId) userIds.add(entry.userId);
-    } else if (entry.placeholderName) {
-      placeholderNames.push(entry.placeholderName.trim());
+    } else if (entry.placeholderName !== undefined) {
+      const name = typeof entry.placeholderName === 'string' ? entry.placeholderName.trim() : '';
+      if (!name) {
+        throw new ValidationError('Placeholder name must not be empty', { code: 'INVALID_PLACEHOLDER_NAME' });
+      }
+      placeholderNames.push(name);
     }
   }
+
   return { userIds: [...userIds], placeholderNames };
 };
 
 const assertUsersExist = async (conn, userIds) => {
   const existing = new Set(await createDl.findExistingUserIdsDb(conn, userIds));
-  const missing = userIds.filter(id => !existing.has(id));
-  if (missing.length > 0) throw httpError(400, 'Unknown crew member', 'CREW_USER_NOT_FOUND');
+  const missing = userIds.filter((id) => !existing.has(id));
+  if (missing.length > 0) {
+    throw new ValidationError('Unknown crew member', { code: 'CREW_USER_NOT_FOUND' });
+  }
   // Optional later: also check that every userId is a friend of the creator.
 };
 

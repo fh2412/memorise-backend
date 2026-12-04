@@ -18,7 +18,6 @@ router.get('/', authenticateFirebaseToken, async (req, res) => {
         const users = await getAllUsers();
         res.json(users);
     } catch (error) {
-        logger.error(`Controller error; USERS GET /: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -38,7 +37,6 @@ router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleVal
             res.status(404).json({ message: 'User not found (/:userId)' });
         }
     } catch (error) {
-        logger.error(`Controller error; USERS GET /:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -63,7 +61,6 @@ router.get('/:userId/memories', authenticateFirebaseToken, validateFirebaseUID, 
             res.status(404).json({ message: 'No memories found for this user' });
         }
     } catch (error) {
-        logger.error(`Controller error; USERS GET /:userId/memories: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -83,7 +80,6 @@ router.get('/country/:userId', authenticateFirebaseToken, validateFirebaseUID, h
             res.status(404).json({ message: 'User not found (/:userId)' });
         }
     } catch (error) {
-        logger.error(`Controller error; USERS GET /country/:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -105,7 +101,6 @@ router.get('/search/users/:userId', authenticateFirebaseToken, validateFirebaseU
         const results = await searchUsers(userId, searchTerm);
         res.json(results);
     } catch (error) {
-        logger.error(`Controller error; USERS GET /search/users/:userId: ${error.message}`);
         res.status(500).json({ message: 'Internal Server Error' });
     }
 });
@@ -125,7 +120,6 @@ router.get('/userStorageData/:userId', authenticateFirebaseToken, validateFireba
             res.status(404).json({ message: 'User not found (/:userId)' });
         }
     } catch (error) {
-        logger.error(`Controller error; USERS GET /userStorageData/:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -150,7 +144,6 @@ router.post(
             if (isNewUser) logger.info(`New user created: ${uid} (${req.user.firebase?.sign_in_provider})`);
             res.status(isNewUser ? 201 : 200).json({ isNewUser, user });
         } catch (error) {
-            logger.error(`Controller error; USERS POST /me (uid ${uid}): ${error.message}`); // no body / PII logging
             res.status(500).json({ message: 'Internal Server Error' });
         }
     }
@@ -169,7 +162,6 @@ router.put('/:userId', authenticateFirebaseToken, validateFirebaseUID, validateU
         await updateUser(userId, { name, bio, dob, gender, country, country_cca2, username, instagram });
         res.status(200).json({ message: 'User updated successfully' });
     } catch (error) {
-        logger.error(`Controller error; USERS PUT /:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -187,7 +179,6 @@ router.put('/mobile/:userId', authenticateFirebaseToken, validateFirebaseUID, va
         await updateMobileUser(userId, { name, bio, dob, gender });
         res.status(200).json({ message: 'User updated successfully' });
     } catch (error) {
-        logger.error(`Controller error; USERS PUT /:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -205,7 +196,6 @@ router.put('/profilepic/:userId', authenticateFirebaseToken, validateFirebaseUID
         await updateUserProfilePic(userId, profilepic, profilepic_thumb);
         res.status(200).json({ message: 'User updated successfully' });
     } catch (error) {
-        logger.error(`Controller error; USERS PUT /profilepic/:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });
@@ -222,7 +212,6 @@ router.delete('/:userId', authenticateFirebaseToken, validateFirebaseUID, handle
         await deleteUser(userId);
         res.json({ message: 'User deleted successfully' });
     } catch (error) {
-        logger.error(`Controller error; USERS DELETE /:userId: ${error.message}`);
         res.status(500).json({ message: 'An unexpected error occurred' });
     }
 });

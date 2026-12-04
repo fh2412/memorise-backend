@@ -1,5 +1,4 @@
 const db = require('../../config/db');
-const logger = require('../../middleware/logger');
 
 const NO_LOCATION_ID = 1;
 
@@ -42,13 +41,8 @@ const listMapMemoriesDb = async (userId) => {
     ORDER BY m.memory_date DESC, m.memory_id DESC
   `;
 
-  try {
-    const [rows] = await db.query(query, [userId, userId, userId, userId, NO_LOCATION_ID]);
-    return rows;
-  } catch (error) {
-    logger.error(`Data Access error; Error fetching map memories: ${error.message}`);
-    throw error;
-  }
+  const [rows] = await db.query(query, [userId, userId, userId, userId, NO_LOCATION_ID]);
+  return rows;
 };
 
 module.exports = { listMapMemoriesDb };

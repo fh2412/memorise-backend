@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const {
@@ -34,7 +33,6 @@ router.get('/:memoryId/photos',
       const photos = await listMemoryPhotos(req.params.memoryId, req.user.uid);
       res.json({ photos });
     } catch (error) {
-      logger.error(`Controller error; GET /:memoryId/photos ${error.message}`);
       next(error);
     }
   }
@@ -57,7 +55,6 @@ router.post('/:memoryId/upload-sessions',
       const result = await createUploadSession(memoryId, req.user.uid, { expectedFileCount, expectedBytes });
       res.status(201).json(result);
     } catch (error) {
-      logger.error(`Controller error; POST /:memoryId/upload-sessions ${error.message}`);
       next(error);
     }
   }
@@ -79,7 +76,6 @@ router.post('/:memoryId/photos',
       const result = await registerPhoto(memoryId, req.user.uid, req.body);
       res.json(result);
     } catch (error) {
-      logger.error(`Controller error; POST /:memoryId/photos ${error.message}`);
       next(error);
     }
   }
@@ -102,7 +98,6 @@ router.post('/:memoryId/upload-sessions/:sessionId/complete',
       const result = await completeUploadSession(memoryId, sessionId, req.user.uid, { uploadedClientIds, canceledClientIds });
       res.json(result);
     } catch (error) {
-      logger.error(`Controller error; POST /:memoryId/upload-sessions/:sessionId/complete ${error.message}`);
       next(error);
     }
   }
@@ -121,7 +116,6 @@ router.post('/:memoryId(\\d+)/photos/delete',
     try {
       res.json(await deleteMemoryPhotos(req.params.memoryId, req.user.uid, req.body.photoIds));
     } catch (error) {
-      logger.error(`Controller error; POST /:memoryId/photos/delete ${error.message}`);
       next(error);
     }
   }
@@ -140,7 +134,6 @@ router.put('/:memoryId(\\d+)/cover',
     try {
       res.json(await setCoverPhoto(req.params.memoryId, req.user.uid, req.body.photoId));
     } catch (error) {
-      logger.error(`Controller error; PUT /:memoryId/cover ${error.message}`);
       next(error);
     }
   }

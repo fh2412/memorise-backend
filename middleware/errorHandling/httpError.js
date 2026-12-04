@@ -1,12 +1,11 @@
+// httpError.js
+const { AppError } = require('./customErrors');
+
 /**
- * Creates an Error the central errorHandler understands (err.status).
- * `code` is a stable machine-readable identifier for the frontend (e.g. 'STORAGE_FULL').
+ * Kept for backwards compatibility. Prefer the specific error classes
+ * (ValidationError, NotFoundError, ...) or AppError in new code.
  */
-const httpError = (status, message, code) => {
-  const error = new Error(message);
-  error.status = status;
-  if (code) error.code = code;
-  return error;
-};
+const httpError = (status, message, code) =>
+  new AppError(message, status, { code });
 
 module.exports = { httpError };

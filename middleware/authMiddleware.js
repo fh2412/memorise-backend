@@ -1,44 +1,37 @@
 const { getFirebaseAuth } = require('../config/firebaseAdmin');
-const logger = require('./logger');
+const { setRequestUser } = require('./requestContext');
+
+const unauthorized = (message, code, cause) => {
+  const error = new Error(message);
+  error.status = 401;
+  error.code = code; // stable identifier for the frontend and for log-based metrics
+  error.unauthorized = true;
+  if (cause) error.cause = cause; // the central errorHandler logs cause.code, never the token
+  return error;
+};
 
 /**
  * Middleware to authenticate Firebase token
- * @description Verifies the token and adds user data to the request object
+ * @description Verifies the token and adds user data to the request object.
+ * Logging of failures happens once, centrally, in errorHandler (WARNING).
  */
 const authenticateFirebaseToken = async (req, res, next) => {
-    const authHeader = req.headers.authorization;
-    const clientIp = req.ip || req.connection.remoteAddress;
+  const authHeader = req.headers.authorization;
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        const error = new Error('Unauthorized: No token provided');
-        error.status = 401; // Unauthorized
-        error.unauthorized = true; // Optional: Mark as an unauthorized error
-        logger.error({
-            message: error.message,
-            url: req.originalUrl,
-            method: req.method,
-            ip: clientIp,
-        });
-        return next(error); // Pass the error to next()
-    }
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next(unauthorized('Unauthorized: No token provided', 'AUTH_NO_TOKEN'));
+  }
 
-    const token = authHeader.split(' ')[1];
+  const token = authHeader.split(' ')[1];
 
-    try {
-        const decodedToken = await getFirebaseAuth().verifyIdToken(token);
-        req.user = decodedToken;
-        next(); // Success, continue to the next middleware/route
-    } catch (error) {
-        const authError = new Error('Unauthorized: Invalid token'); // Create a new error
-        authError.status = 401;
-        authError.unauthorized = true; // Optional: Mark as an unauthorized error
-        logger.error(`Error verifying Firebase token: ${error}`);
-
-        // Optionally, you can pass the original Firebase error for more details in your error handler:
-        authError.firebaseError = error;
-
-        next(authError); // Pass the error to next()
-    }
+  try {
+    const decodedToken = await getFirebaseAuth().verifyIdToken(token);
+    req.user = decodedToken;
+    setRequestUser(decodedToken.uid);
+    next();
+  } catch (error) {
+    next(unauthorized('Unauthorized: Invalid token', 'AUTH_INVALID_TOKEN', error));
+  }
 };
 
 module.exports = authenticateFirebaseToken;

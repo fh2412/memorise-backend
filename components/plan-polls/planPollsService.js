@@ -1,4 +1,3 @@
-const logger = require('../../middleware/logger');
 const { httpError } = require('../../middleware/errorHandling/httpError');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const planDl = require('../plan-items/planItemsDatalink');
@@ -10,10 +9,6 @@ const dl = require('./planPollsDatalink');
 const MAX_OPTIONS = 20;
 const VOTE_ACTIONS = ['poll_voted', 'poll_unvoted'];
 const VOTE_COALESCE_MINUTES = 360; // one feed entry per user and poll per 6h
-
-const logUnexpected = (fn, error) => {
-  if (!error.status) logger.error(`Service error; ${fn}: ${error.message}`);
-};
 
 const toUtcDateTime = (iso) => (iso ? new Date(iso).toISOString().slice(0, 19).replace('T', ' ') : null);
 const normLabel = (s) => s.trim().toLocaleLowerCase();
@@ -34,17 +29,12 @@ const requirePoll = async (conn, memoryId, itemId) => {
 
 /** Transaction + membership + locked poll. canManage = plan owner or poll creator. */
 const withPoll = async (fnName, userId, memoryId, itemId, fn) => {
-  try {
-    return await withTransaction(async (conn) => {
-      const membership = await requireMembership(conn, memoryId, userId);
-      const poll = await requirePoll(conn, memoryId, itemId);
-      const canManage = membership.isCreator || poll.created_by === userId;
-      return fn(conn, { poll, canManage });
-    });
-  } catch (error) {
-    logUnexpected(fnName, error);
-    throw error;
-  }
+  return await withTransaction(async (conn) => {
+    const membership = await requireMembership(conn, memoryId, userId);
+    const poll = await requirePoll(conn, memoryId, itemId);
+    const canManage = membership.isCreator || poll.created_by === userId;
+    return fn(conn, { poll, canManage });
+  });
 };
 
 const assertCanManage = (canManage) => {
@@ -66,63 +56,58 @@ const assertUniqueLabel = (options, label, exceptOptionId = null) => {
 // ---------- create ----------
 
 const createPoll = async (userId, memoryId, input) => {
-  try {
-    return await withTransaction(async (conn) => {
-      await requireMembership(conn, memoryId, userId);
+  return await withTransaction(async (conn) => {
+    await requireMembership(conn, memoryId, userId);
 
-      const options = input.options.map(o => ({ label: o.label.trim(), location: o.location ?? null }));
-      const minOptions = input.allowMemberOptions ? 1 : 2;
-      if (options.length < minOptions) {
-        throw httpError(400, `A poll needs at least ${minOptions} options`, 'POLL_TOO_FEW_OPTIONS');
+    const options = input.options.map(o => ({ label: o.label.trim(), location: o.location ?? null }));
+    const minOptions = input.allowMemberOptions ? 1 : 2;
+    if (options.length < minOptions) {
+      throw httpError(400, `A poll needs at least ${minOptions} options`, 'POLL_TOO_FEW_OPTIONS');
+    }
+    if (new Set(options.map(o => normLabel(o.label))).size !== options.length) {
+      throw httpError(400, 'Options must be unique', 'POLL_DUPLICATE_OPTION');
+    }
+
+    let source = null;
+    if (input.sourceItemId) {
+      source = await planDl.findItemDb(conn, memoryId, input.sourceItemId, { forUpdate: true });
+      if (!source || source.type !== 'idea' || source.status === 'dismissed') {
+        throw httpError(400, 'Only open ideas can be turned into a poll', 'POLL_SOURCE_INVALID');
       }
-      if (new Set(options.map(o => normLabel(o.label))).size !== options.length) {
-        throw httpError(400, 'Options must be unique', 'POLL_DUPLICATE_OPTION');
-      }
+    }
 
-      let source = null;
-      if (input.sourceItemId) {
-        source = await planDl.findItemDb(conn, memoryId, input.sourceItemId, { forUpdate: true });
-        if (!source || source.type !== 'idea' || source.status === 'dismissed') {
-          throw httpError(400, 'Only open ideas can be turned into a poll', 'POLL_SOURCE_INVALID');
-        }
-      }
-
-      const title = input.title.trim();
-      const itemId = await planDl.insertItemDb(conn, memoryId, userId, {
-        type: 'poll',
-        title,
-        description: input.description ?? null,
-        category: input.category,
-        payload: null,
-        board_x: input.board_x ?? source?.board_x,
-        board_y: input.board_y ?? source?.board_y,
-        color: input.color ?? null,
-      });
-
-      const multiple = !!input.multiple;
-      await dl.insertPollDb(conn, itemId, {
-        multiple,
-        maxChoices: multiple ? (input.maxChoices ?? null) : null,
-        closesAt: toUtcDateTime(input.closesAt),
-        allowMemberOptions: !!input.allowMemberOptions,
-        hideResults: !!input.hideResults,
-        sourceItemId: source?.item_id ?? null,
-      });
-
-      for (const [i, option] of options.entries()) {
-        await dl.insertOptionDb(conn, itemId, userId, option, i);
-      }
-
-      // Promote-to-poll: the idea is hidden, not deleted
-      if (source) await planDl.updateItemDb(conn, memoryId, source.item_id, { status: 'dismissed' });
-
-      await planDl.insertEventDb(conn, { memoryId, userId, action: 'poll_created', itemId, itemTitle: title });
-      return loadItem(conn, memoryId, itemId, userId);
+    const title = input.title.trim();
+    const itemId = await planDl.insertItemDb(conn, memoryId, userId, {
+      type: 'poll',
+      title,
+      description: input.description ?? null,
+      category: input.category,
+      payload: null,
+      board_x: input.board_x ?? source?.board_x,
+      board_y: input.board_y ?? source?.board_y,
+      color: input.color ?? null,
     });
-  } catch (error) {
-    logUnexpected('createPoll', error);
-    throw error;
-  }
+
+    const multiple = !!input.multiple;
+    await dl.insertPollDb(conn, itemId, {
+      multiple,
+      maxChoices: multiple ? (input.maxChoices ?? null) : null,
+      closesAt: toUtcDateTime(input.closesAt),
+      allowMemberOptions: !!input.allowMemberOptions,
+      hideResults: !!input.hideResults,
+      sourceItemId: source?.item_id ?? null,
+    });
+
+    for (const [i, option] of options.entries()) {
+      await dl.insertOptionDb(conn, itemId, userId, option, i);
+    }
+
+    // Promote-to-poll: the idea is hidden, not deleted
+    if (source) await planDl.updateItemDb(conn, memoryId, source.item_id, { status: 'dismissed' });
+
+    await planDl.insertEventDb(conn, { memoryId, userId, action: 'poll_created', itemId, itemTitle: title });
+    return loadItem(conn, memoryId, itemId, userId);
+  });
 };
 
 // ---------- settings ----------

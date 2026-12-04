@@ -1,5 +1,4 @@
 const { body, param } = require('express-validator');
-const logger = require('../../middleware/logger');
 
 const memoryIdParam = param('memoryId').isInt({ min: 1 }).toInt();
 const itemIdParam = param('itemId').isInt({ min: 1 }).toInt();
@@ -17,9 +16,9 @@ const onlyFields = (allowed, { nonEmpty = false } = {}) => body().custom((b) => 
 /** Same try/catch + log line as the other controllers. */
 const handle = (label, fn) => async (req, res, next) => {
   try {
-    await fn(req, res);
+    await fn(req, res, next);
   } catch (error) {
-    logger.error(`Controller error; ${label} ${error.message}`);
+    error.context = label;
     next(error);
   }
 };

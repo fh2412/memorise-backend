@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const { validateCreateMemory } = require('./memoryCreateValidators');
@@ -23,7 +22,6 @@ router.post('/',
       const result = await createMemoryWithDetails(req.user.uid, req.body);
       res.status(result.created ? 201 : 200).json(result);
     } catch (error) {
-      logger.error(`Controller error; POST /memories ${error.message}`);
       next(error);
     }
   }

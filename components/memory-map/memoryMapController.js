@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const { getMapMemories } = require('./memoryMapService');
 
@@ -15,7 +14,6 @@ router.get('/map', authenticateFirebaseToken, async (req, res, next) => {
     const memories = await getMapMemories(req.user.uid);
     res.json({ memories });
   } catch (error) {
-    logger.error(`Controller error; GET /map ${error.message}`);
     next(error);
   }
 });

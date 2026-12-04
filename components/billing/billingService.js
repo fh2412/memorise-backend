@@ -1,15 +1,9 @@
 const { updateUserStorageTakenDb } = require('./billingDataAccess')
-const logger = require('../../middleware/logger');
 
 const updateUserStorageTakenService = async (userId, changed_space) => {
-    try {
-        await updateUserStorageTakenDb(userId, changed_space);
-    } catch (error) {
-        logger.error(`Service error; Error updateUserStorageTakenService: ${error.message}`);
-        throw error;
-    }
+    await updateUserStorageTakenDb(userId, changed_space);
 };
 
 module.exports = {
     updateUserStorageTakenService
-}
+};

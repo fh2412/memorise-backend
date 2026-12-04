@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const { validateUpdateMemoryDetails, validateListPlaceholders, validateUpdateMemoryDates } = require('./memoryEditValidators');
@@ -20,7 +19,6 @@ router.put('/:memoryId(\\d+)',
       const result = await updateMemoryDetails(req.params.memoryId, req.user.uid, req.body);
       res.json(result);
     } catch (error) {
-      logger.error(`Controller error; PUT /:memoryId ${error.message}`);
       next(error);
     }
   }
@@ -40,7 +38,6 @@ router.get('/:memoryId(\\d+)/placeholders',
       const placeholders = await listPlaceholders(req.params.memoryId, req.user.uid);
       res.json({ placeholders });
     } catch (error) {
-      logger.error(`Controller error; GET /:memoryId/placeholders ${error.message}`);
       next(error);
     }
   }
@@ -61,7 +58,6 @@ router.patch('/:memoryId(\\d+)/dates',
       const result = await updateMemoryDates(req.user.uid, Number(req.params.memoryId), req.body);
       res.json(result);
     } catch (error) {
-      logger.error(`Controller error; PATCH /:memoryId/dates ${error.message}`);
       next(error);
     }
   }

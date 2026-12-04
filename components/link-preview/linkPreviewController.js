@@ -23,7 +23,7 @@ const validatePreview = [
  */
 router.post('/link-preview',
   authenticateFirebaseToken,
-  linkPreviewLimiter,          // after auth → counts per user, not per IP
+  linkPreviewLimiter,
   validatePreview,
   handleValidationErrors,
   handle('POST /plan/link-preview', async (req, res) => {

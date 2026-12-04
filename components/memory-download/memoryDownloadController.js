@@ -1,7 +1,6 @@
 const express = require('express');
 const { body, param } = require('express-validator');
 const router = express.Router();
-const logger = require('../../middleware/logger');
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const { createDownloadTicket, streamDownload } = require('./memoryDownloadService');
@@ -29,7 +28,6 @@ router.post('/:memoryId(\\d+)/download-ticket',
     try {
       res.json(await createDownloadTicket(req.params.memoryId, req.user.uid, req.body.photoIds));
     } catch (error) {
-      logger.error(`Controller error; POST /:memoryId/download-ticket ${error.message}`);
       next(error);
     }
   }
@@ -55,7 +53,6 @@ router.post('/:memoryId(\\d+)/download',
         res,
       });
     } catch (error) {
-      logger.error(`Controller error; POST /:memoryId/download ${error.message}`);
       if (res.headersSent) {
         res.destroy(); // ZIP already started → browser shows "failed" instead of a corrupt file
         return;
