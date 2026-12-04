@@ -3,7 +3,7 @@ const {
   NotFoundError,
   ForbiddenError,
   ConflictError,
-} = require('../../domain/errors/customErrors'); // Pfad anpassen
+} = require('../../middleware/errorHandling/customErrors');// Pfad anpassen
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const planDl = require('../plan-items/planItemsDatalink');
 const { requireMembership } = require('../plan-items/planItemsService');

@@ -3,7 +3,7 @@
 // All functions that take `conn` run inside a transaction (see withTransaction).
 // ─────────────────────────────────────────────────────────────────────────────
 const db = require('../../config/db');
-const { withTransaction } = require('../../config/transaction'); // shared version (see earlier answer)
+const { withTransaction } = require('../../config/transaction.js');
 
 const SESSION_TTL_HOURS = 24;
 
@@ -301,7 +301,7 @@ const currentCoverPhotoIdDb = async (conn, memoryId) => {
 };
 
 module.exports = {
-  withTransaction, // re-exported so existing imports keep working
+  withTransaction,
   canUserAccessMemoryDb,
   memoryExistsDb,
   lockUserStorageDb,

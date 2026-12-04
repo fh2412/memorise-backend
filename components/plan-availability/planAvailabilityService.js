@@ -1,4 +1,4 @@
-const { ForbiddenError } = require('../../domain/errors/customErrors'); // adjust path
+const { ForbiddenError } = require('../../middleware/errorHandling/customErrors');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const planDl = require('../plan-items/planItemsDatalink');
 const { requireMembership } = require('../plan-items/planItemsService');

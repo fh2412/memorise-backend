@@ -6,7 +6,7 @@ const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const { validateMemoryId, validateAddFriendsToMemory, validateUpdatePictureCount, validateUpdateTitle } = require('../../middleware/validation/validateMemory');
 const { validateFirebaseUID } = require('../../middleware/validation/validateUsers');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
-const { ValidationError, NotFoundError } = require('../../domain/errors/customErrors'); // adjust path
+const { ValidationError, NotFoundError } = require('../../middleware/errorHandling/customErrors');
 
 const {
   getAddedMemories,

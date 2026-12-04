@@ -1,4 +1,4 @@
-const { ValidationError } = require('../../domain/errors/customErrors'); // adjust path
+const { ValidationError } = require('../../middleware/errorHandling/customErrors');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { reserveQuota, openUploadSession } = require('../memory-uploads/memoryUploadsService');
 const createDl = require('./memoryCreateDatalink');

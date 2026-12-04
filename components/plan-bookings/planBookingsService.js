@@ -1,4 +1,4 @@
-const { ValidationError, NotFoundError } = require('../../domain/errors/customErrors'); // adjust path
+const { ValidationError, NotFoundError } = require('../../middleware/errorHandling/customErrors');
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const planDl = require('../plan-items/planItemsDatalink');
 const { requireMembership, loadItem } = require('../plan-items/planItemsService');

@@ -1,6 +1,6 @@
 const db = require('../../config/db');
 const crypto = require('crypto');
-const { NotFoundError, ConflictError } = require('../../domain/errors/customErrors'); // adjust path
+const { NotFoundError, ConflictError } = require('../../middleware/errorHandling/customErrors');
 
 // ---------------------------------------------------------------------------
 // Helpers

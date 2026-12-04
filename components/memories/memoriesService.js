@@ -25,7 +25,7 @@ const {
 
 const { loadDestinations } = require('../plan-destination/planDestinationReader');
 const db = require('../../config/db');
-const { NotFoundError, ForbiddenError } = require('../../domain/errors/customErrors'); // adjust path
+const { NotFoundError, ForbiddenError } = require('../../middleware/errorHandling/customErrors');
 
 const SHARE_LINK_INVALID = 'SHARE_LINK_INVALID';
 

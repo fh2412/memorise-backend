@@ -1,7 +1,7 @@
 const { ZipArchive } = require('archiver');
 const db = require('../../config/db');
 const logger = require('../../middleware/logger');
-const { NotFoundError, ForbiddenError, AuthenticationError } = require('../../domain/errors/customErrors'); // adjust path
+const { NotFoundError, ForbiddenError, AuthenticationError } = require('../../middleware/errorHandling/customErrors');
 const { canUserAccessMemoryDb, memoryExistsDb } = require('../memory-uploads/memoryUploadsDatalink');
 const { getMemoryTitleDb, listPhotosForDownloadDb } = require('./memoryDownloadDatalink');
 const { createTicket, verifyTicket, TICKET_TTL_SECONDS } = require('./memoryDownloadTicket');

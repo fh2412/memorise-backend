@@ -1,6 +1,6 @@
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { requireMembership, parseJson, loadItem, pick, assertLinkHasUrl, requireItem, normalizeAssignees, eventFor } = require('../plan-items/planItemsService');
-const { ValidationError, NotFoundError, ForbiddenError } = require('../../domain/errors/customErrors'); // adjust path
+const { ValidationError, NotFoundError, ForbiddenError } = require('../../middleware/errorHandling/customErrors');
 const dl = require('./planCommentsDatalink');
 const { summarizeReactions } = require('./planSocialReader');
 

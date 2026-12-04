@@ -1,4 +1,4 @@
-const { ValidationError, NotFoundError, ForbiddenError } = require('../../domain/errors/customErrors'); // Pfad anpassen
+const { ValidationError, NotFoundError, ForbiddenError } = require('../../middleware/errorHandling/customErrors');// Pfad anpassen
 const { withTransaction } = require('../memory-uploads/memoryUploadsDatalink');
 const { attachPollData } = require('../plan-polls/planPollsReader');
 const dl = require('./planItemsDatalink');

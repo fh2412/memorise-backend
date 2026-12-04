@@ -5,7 +5,7 @@ const {
   ForbiddenError,
   NotFoundError,
   ConflictError,
-} = require('../../domain/errors/customErrors'); // Pfad anpassen
+} = require('../../middleware/errorHandling/customErrors');// Pfad anpassen
 const { getStorageLimitBytes } = require('../../config/storageLimits');
 const storage = require('./memoryUploadsStorage');
 const dl = require('./memoryUploadsDatalink');

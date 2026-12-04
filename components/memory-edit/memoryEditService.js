@@ -1,4 +1,4 @@
-const { NotFoundError, ForbiddenError, ValidationError } = require('../../domain/errors/customErrors'); // Pfad anpassen
+const { NotFoundError, ForbiddenError, ValidationError } = require('../../middleware/errorHandling/customErrors');// Pfad anpassen
 const { withTransaction } = require('../../config/transaction'); // oder weiterhin aus memoryUploadsDatalink
 const { canUserAccessMemoryDb, lockMemoryDb } = require('../memory-uploads/memoryUploadsDatalink');
 const { findExistingUserIdsDb, findPlaceholdersOfMemoryDb } = require('../memory-create/memoryCreateDatalink');
