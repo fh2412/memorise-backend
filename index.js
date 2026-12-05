@@ -2,7 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const app = express();
 const PORT = process.env.PORT || 3000; // Define the port for the server
-const {apiLimiter} = require('./middleware/rateLimiter');
+const { apiLimiter, userLimiter, feedbackLimiter } = require('./middleware/rateLimiter');
+const optionalAuthenticate = require('./middleware/optionalAuth');
 const helmetConfig = require('./middleware/helmetConfig');
 const logger = require('./middleware/logger');
 const { requestContext } = require('./middleware/requestContext');
@@ -10,7 +11,6 @@ const errorHandler = require('./middleware/errorHandling/errorHandler');
 const notFoundHandler = require('./middleware/errorHandling/notFoundHandler');
 const { initializeFirebaseAdmin } = require('./config/firebaseAdmin');
 const db = require('./config/db'); // adjust to wherever db.js lives (needed for shutdown)
-require('express-async-errors');
 
 // Middleware setup
 app.set('trust proxy', 1);
@@ -20,6 +20,7 @@ app.use(requestContext); // after express.json(), see requestContext.js
 app.use(helmetConfig);
 
 app.use('/api/', apiLimiter);
+app.use('/api/', optionalAuthenticate, userLimiter); 
 
 // Define components (separate files for better organization)
 const usersRoutes = require('./components/users/usersController');
@@ -50,6 +51,7 @@ const inviteRoutes = require('./components/invitations/invitationsController');
 const ogPreviewRouter = require('./components/og-preview-route');
 const liveRoutes = require('./components/live-memories/liveMemoriesController');
 const planExpensesRoutes = require('./components/plan-expenses/planExpensesController');
+const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
 
 
 app.use('/api/users', usersRoutes);
@@ -75,10 +77,11 @@ app.use('/api/locations', locationRoutes);
 app.use('/api/pinned', pinnedMemoriesRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/bookmarking', bookmarkingRoutes);
-app.use('/api/feedback', feedbackRoutes);
+app.use('/api/feedback', feedbackLimiter, feedbackRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/invite', inviteRoutes);
 app.use('/api/live', liveRoutes);
+app.use('/api/client-errors', clientErrorsRoutes);
 app.use('/og', ogPreviewRouter);
 
 app.get('/health', (req, res) => {

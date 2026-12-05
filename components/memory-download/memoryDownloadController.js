@@ -4,6 +4,8 @@ const router = express.Router();
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
 const { createDownloadTicket, streamDownload } = require('./memoryDownloadService');
+const { downloadLimiter } = require('../../middleware/rateLimiter');
+
 
 const MAX_PHOTOS = 2000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +23,7 @@ const parseIdList = (value) => (value ? String(value).split(',').filter(Boolean)
 router.post('/:memoryId(\\d+)/download-ticket',
   authenticateFirebaseToken,
   memoryIdParam,
+  downloadLimiter,
   body('photoIds').optional().isArray({ max: MAX_PHOTOS }),
   body('photoIds.*').matches(UUID),
   handleValidationErrors,
@@ -40,6 +43,7 @@ router.post('/:memoryId(\\d+)/download-ticket',
 router.post('/:memoryId(\\d+)/download',
   express.urlencoded({ extended: false, limit: '120kb', parameterLimit: 5 }),
   memoryIdParam,
+  downloadLimiter,
   body('ticket').isString().isLength({ min: 10, max: 1000 }),
   body('photoIds').optional().isString().isLength({ max: MAX_PHOTOS * 37 })
     .custom(value => parseIdList(value).every(id => UUID.test(id))),

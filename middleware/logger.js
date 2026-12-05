@@ -3,8 +3,11 @@ const { getRequestContext } = require('./requestContext');
 
 const isProduction = process.env.NODE_ENV === 'production';
 const SERVICE_NAME = 'memorise-api';
+// GIT_SHA is set in the deploy workflow; K_REVISION is set automatically by Cloud Run.
 const VERSION = process.env.GIT_SHA || process.env.K_REVISION || 'dev';
 const PROJECT_ID = process.env.GCP_PROJECT_ID;
+
+const DEFAULT_SERVICE_CONTEXT = { service: SERVICE_NAME, version: VERSION };
 
 const SEVERITY = {
   trace: 'DEBUG',
@@ -52,11 +55,17 @@ const options = isProduction
       // Cloud Logging field names
       messageKey: 'message',
       timestamp: pino.stdTimeFunctions.isoTime,
-      base: { serviceContext: { service: SERVICE_NAME, version: VERSION } },
+      base: null, // drop pid/hostname; serviceContext is added per entry below
       formatters: {
         level: (label) => ({ severity: SEVERITY[label] || 'DEFAULT' }),
-        // Error Reporting looks for `stack_trace` (or a stack in `message`)
-        log: (obj) => (obj.err && obj.err.stack ? { ...obj, stack_trace: obj.err.stack } : obj),
+        log: (obj) => {
+          // A log call may pass its own serviceContext (e.g. the client-error endpoint
+          // reports as `memorise-web`); otherwise the entry belongs to this API.
+          const out = { serviceContext: DEFAULT_SERVICE_CONTEXT, ...obj };
+          // Error Reporting looks for `stack_trace` (or a stack in `message`)
+          if (obj.err && obj.err.stack) out.stack_trace = obj.err.stack;
+          return out;
+        },
       },
     }
   : {

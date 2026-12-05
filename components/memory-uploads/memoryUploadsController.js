@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const authenticateFirebaseToken = require('../../middleware/authMiddleware');
 const handleValidationErrors = require('../../middleware/validationMiddleware');
+const { uploadLimiter } = require('../../middleware/rateLimiter');
+
 const {
   validateCreateUploadSession,
   validateRegisterPhoto,
@@ -45,6 +47,7 @@ router.get('/:memoryId/photos',
  */
 router.post('/:memoryId/upload-sessions',
   authenticateFirebaseToken,
+  uploadLimiter,
   validateCreateUploadSession,
   handleValidationErrors,
   async (req, res, next) => {

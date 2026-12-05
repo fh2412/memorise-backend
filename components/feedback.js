@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 require('dotenv').config();
+const { feedbackLimiter } = require('../middleware/rateLimiter');
+
 
 // The octokit instance is now initialized inside an async function
 let octokit;
@@ -22,7 +24,7 @@ router.use(async (req, res, next) => {
   next();
 });
 
-router.post('/new', async (req, res) => {
+router.post('/new', feedbackLimiter, async (req, res) => {
   const { title, description, type, email } = req.body;
 
   if (!title || !description || !type) {

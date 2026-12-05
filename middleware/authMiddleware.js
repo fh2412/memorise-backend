@@ -16,6 +16,8 @@ const unauthorized = (message, code, cause) => {
  * Logging of failures happens once, centrally, in errorHandler (WARNING).
  */
 const authenticateFirebaseToken = async (req, res, next) => {
+  if (req.user) return next(); // verified by the global optionalAuthenticate (per-user rate limiting)
+
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
