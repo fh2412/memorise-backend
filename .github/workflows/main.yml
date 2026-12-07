@@ -53,6 +53,8 @@ jobs:
             FB_SERVICEACCOUNT_SECRET_NAME=${{ secrets.FB_SERVICEACCOUNT_SECRET_NAME }}
             FB_BUCKET=${{ secrets.FB_BUCKET }}
             INSTANCE_CONNECTION_NAME=${{ secrets.INSTANCE_CONNECTION_NAME }}
+            INSTANCE_UNIX_SOCKET=/cloudsql/${{ secrets.INSTANCE_CONNECTION_NAME }}
+            DB_DATABASE=${{ secrets.DB_NAME }}
             NODE_ENV=production
             FRONTEND_URL=memorise.online
             GIT_SHA=${{ github.sha }}
@@ -61,4 +63,3 @@ jobs:
             DB_PASSWORD=memorise_db_secret:latest
             GITHUB_TOKEN=memorise_github_issues_token:latest
             DOWNLOAD_TICKET_SECRET=memorise_download_ticket_secret:latest
-            GOOGLE_PLACES_KEY=memorise_google_places_key:latest
