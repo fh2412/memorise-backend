@@ -84,8 +84,29 @@ app.use('/api/live', liveRoutes);
 app.use('/api/client-errors', clientErrorsRoutes);
 app.use('/og', ogPreviewRouter);
 
-app.get('/health', (req, res) => {
-  res.status(200).send('OK');
+// Liveness: is the process up? (use this for Cloud Run probes)
+app.get('/health', (req, res) => res.status(200).send('OK'));
+
+// Readiness: can we reach the database? (use this for monitoring/uptime checks, NOT for probes,
+// otherwise a database hiccup would block deployments)
+let readyCache = { at: 0, ok: false };
+app.get('/health/ready', async (req, res) => {
+  if (Date.now() - readyCache.at > 5000) { // cached 5s so it can't be used to hammer the DB
+    let timer;
+    try {
+      await Promise.race([
+        db.query('SELECT 1'),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('DB check timed out')), 3000); }),
+      ]);
+      readyCache = { at: Date.now(), ok: true };
+    } catch (err) {
+      logger.error({ err }, 'Readiness check failed');
+      readyCache = { at: Date.now(), ok: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  res.status(readyCache.ok ? 200 : 503).send(readyCache.ok ? 'OK' : 'DB unavailable');
 });
 
 // Unknown routes -> JSON 404, then the central error handler (both after all routes)
