@@ -13,12 +13,12 @@ const { validateFirebaseUID, validateDisplayName, validateProfilePicUrl, validat
  * @route GET /
  * @description returns an array of all users in the memorise database
  */
-router.get('/', authenticateFirebaseToken, async (req, res) => {
+router.get('/', authenticateFirebaseToken, async (req, res, next) => {
     try {
         const users = await getAllUsers();
         res.json(users);
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error)
     }
 });
 
@@ -27,7 +27,7 @@ router.get('/', authenticateFirebaseToken, async (req, res) => {
  * @route GET /:userId
  * @description returns one User by the id given as route parameter
  */
-router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     try {
         const user = await getUserById(userId);
@@ -37,7 +37,7 @@ router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleVal
             res.status(404).json({ message: 'User not found (/:userId)' });
         }
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -46,7 +46,7 @@ router.get('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleVal
  * @route GET /:userId/memories
  * @description returns all the memoies a user has created
  */
-router.get('/:userId/memories', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/:userId/memories', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
 
     if (userId !== req.user.uid) {
@@ -61,7 +61,7 @@ router.get('/:userId/memories', authenticateFirebaseToken, validateFirebaseUID, 
             res.status(404).json({ message: 'No memories found for this user' });
         }
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -70,7 +70,7 @@ router.get('/:userId/memories', authenticateFirebaseToken, validateFirebaseUID, 
  * @route GET /country/:userId
  * @description returns the country of a user by id
  */
-router.get('/country/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/country/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     try {
         const country = await getUserCountry(userId);
@@ -80,7 +80,7 @@ router.get('/country/:userId', authenticateFirebaseToken, validateFirebaseUID, h
             res.status(404).json({ message: 'User not found (/:userId)' });
         }
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -89,7 +89,7 @@ router.get('/country/:userId', authenticateFirebaseToken, validateFirebaseUID, h
  * @route GET /search/users/:userId
  * @description returns an array of all users having a certain searchtext in their name
  */
-router.get('/search/users/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/search/users/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     try {
         const searchTerm = req.query.term;
         const userId = req.params.userId;
@@ -101,7 +101,7 @@ router.get('/search/users/:userId', authenticateFirebaseToken, validateFirebaseU
         const results = await searchUsers(userId, searchTerm);
         res.json(results);
     } catch (error) {
-        res.status(500).json({ message: 'Internal Server Error' });
+        next(error);
     }
 });
 
@@ -110,7 +110,7 @@ router.get('/search/users/:userId', authenticateFirebaseToken, validateFirebaseU
  * @route GET /userStorageData/:userId
  * @description returns the userStorageData of a user by id
  */
-router.get('/userStorageData/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.get('/userStorageData/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     try {
         const userStorageData = await getUserStorageData(userId);
@@ -120,7 +120,7 @@ router.get('/userStorageData/:userId', authenticateFirebaseToken, validateFireba
             res.status(404).json({ message: 'User not found (/:userId)' });
         }
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -135,7 +135,7 @@ router.post(
     authenticateFirebaseToken,
     validateDisplayName,
     handleValidationErrors,
-    async (req, res) => {
+    async (req, res, next) => {
         const { uid, email = null, name = null } = req.user; // verified token claims
         const displayName = req.body.displayName ?? name;
 
@@ -144,7 +144,7 @@ router.post(
             if (isNewUser) logger.info(`New user created: ${uid} (${req.user.firebase?.sign_in_provider})`);
             res.status(isNewUser ? 201 : 200).json({ isNewUser, user });
         } catch (error) {
-            res.status(500).json({ message: 'Internal Server Error' });
+            next(error);
         }
     }
 );
@@ -154,7 +154,7 @@ router.post(
  * @route PUT /:userId
  * @description Updated the data of a userprofile by id
  */
-router.put('/:userId', authenticateFirebaseToken, validateFirebaseUID, validateUserUpdate, handleValidationErrors, async (req, res) => {
+router.put('/:userId', authenticateFirebaseToken, validateFirebaseUID, validateUserUpdate, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     const { name, bio, dob, gender, country, country_cca2, username, instagram } = req.body;
 
@@ -162,7 +162,7 @@ router.put('/:userId', authenticateFirebaseToken, validateFirebaseUID, validateU
         await updateUser(userId, { name, bio, dob, gender, country, country_cca2, username, instagram });
         res.status(200).json({ message: 'User updated successfully' });
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -171,7 +171,7 @@ router.put('/:userId', authenticateFirebaseToken, validateFirebaseUID, validateU
  * @route PUT /mobile/:userId
  * @description Updated the data of a userprofile by id
  */
-router.put('/mobile/:userId', authenticateFirebaseToken, validateFirebaseUID, validateUserUpdate, handleValidationErrors, async (req, res) => {
+router.put('/mobile/:userId', authenticateFirebaseToken, validateFirebaseUID, validateUserUpdate, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     const { name, bio, dob, gender } = req.body;
 
@@ -179,7 +179,7 @@ router.put('/mobile/:userId', authenticateFirebaseToken, validateFirebaseUID, va
         await updateMobileUser(userId, { name, bio, dob, gender });
         res.status(200).json({ message: 'User updated successfully' });
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -188,7 +188,7 @@ router.put('/mobile/:userId', authenticateFirebaseToken, validateFirebaseUID, va
  * @route PUT /profilepic/:userId
  * @description Updated the string pointing to a users profile picture in firebase storage
  */
-router.put('/profilepic/:userId', authenticateFirebaseToken, validateFirebaseUID, validateProfilePicUrl, handleValidationErrors, async (req, res) => {
+router.put('/profilepic/:userId', authenticateFirebaseToken, validateFirebaseUID, validateProfilePicUrl, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
     const { profilepic, profilepic_thumb } = req.body;
 
@@ -196,7 +196,7 @@ router.put('/profilepic/:userId', authenticateFirebaseToken, validateFirebaseUID
         await updateUserProfilePic(userId, profilepic, profilepic_thumb);
         res.status(200).json({ message: 'User updated successfully' });
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
@@ -205,14 +205,14 @@ router.put('/profilepic/:userId', authenticateFirebaseToken, validateFirebaseUID
  * @route DELETE /:userId
  * @description deletes a user from the mysql database by id
  */
-router.delete('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res) => {
+router.delete('/:userId', authenticateFirebaseToken, validateFirebaseUID, handleValidationErrors, async (req, res, next) => {
     const userId = req.params.userId;
 
     try {
         await deleteUser(userId);
         res.json({ message: 'User deleted successfully' });
     } catch (error) {
-        res.status(500).json({ message: 'An unexpected error occurred' });
+        next(error);
     }
 });
 
