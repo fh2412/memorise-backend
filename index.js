@@ -50,7 +50,6 @@ const pinnedMemoriesRoutes = require('./components/pinned-memories/pinnedMemorie
 const activityRoutes = require('./components/activities/activitiesController');
 const bookmarkingRoutes = require('./components/activity_bookmarking/bookmarkingController');
 const feedbackRoutes = require('./components/feedback');
-const billingRoutes = require('./components/billing/billingController');
 const inviteRoutes = require('./components/invitations/invitationsController');
 const ogPreviewRouter = require('./components/og-preview-route');
 const liveRoutes = require('./components/live-memories/liveMemoriesController');
@@ -82,7 +81,6 @@ app.use('/api/pinned', pinnedMemoriesRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/bookmarking', bookmarkingRoutes);
 app.use('/api/feedback', feedbackLimiter, feedbackRoutes);
-app.use('/api/billing', billingRoutes);
 app.use('/api/invite', inviteRoutes);
 app.use('/api/live', liveRoutes);
 app.use('/api/client-errors', clientErrorsRoutes);
