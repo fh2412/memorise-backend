@@ -320,14 +320,18 @@ router.delete('/deletePlaceholderFromMemory', authenticateFirebaseToken, handleV
 });
 
 /**
- * DELETE a memory and its associated friends
+ * DELETE a memory incl. photos, members and files
  * @route DELETE /:memoryId
+ * @returns 200 { message, storageUsedBytes } | 403 NOT_MEMORY_CREATOR | 404 MEMORY_NOT_FOUND
  */
 router.delete('/:memoryId', authenticateFirebaseToken, validateMemoryId, handleValidationErrors, async (req, res, next) => {
   try {
-    const deleteResult = await deleteMemoryAndFriends(req.params.memoryId, req.user.uid);
-    if (!deleteResult) throw new NotFoundError('Memory not found'); // fallback if deleted concurrently
-    res.json({ message: 'Memory and associated friends deleted successfully' });
+    const result = await deleteMemoryAndFriends(req.params.memoryId, req.user.uid);
+    if (!result.deleted) throw new NotFoundError('Memory not found'); // fallback if deleted concurrently
+    res.json({
+      message: 'Memory and associated friends deleted successfully',
+      storageUsedBytes: result.storageUsedBytes,
+    });
   } catch (error) {
     next(error);
   }

@@ -22,7 +22,7 @@ const {
     fetchUnclaimedPlaceholdersForMemory,
     isMemoryOwnerDb,
 } = require('./memoriesDataAccess');
-
+const { purgeMemoryPhotosTx, deleteMemoryStorageFolder } = require('../memory-uploads/memoryUploadsService');
 const { loadDestinations } = require('../plan-destination/planDestinationReader');
 const db = require('../../config/db');
 const { NotFoundError, ForbiddenError } = require('../../middleware/errorHandling/customErrors');
@@ -145,17 +145,25 @@ const updateMemoryTitle = async (memoryId, newTitle) => {
     return result.affectedRows > 0;
 };
 
-const assertMemoryOwner = async (memoryId, userId) => {
-    if (await isMemoryOwnerDb(db, memoryId, userId)) return;
-    if (!(await memoryExistsDb(db, memoryId))) {
-        throw httpError(404, 'Memory not found', 'MEMORY_NOT_FOUND');
-    }
-    throw httpError(403, 'Only the owner can delete this memory', 'FORBIDDEN');
-};
-
+/**
+ * Deletes a memory incl. photos, billing, members and Storage files.
+ * DB part is atomic; Storage cleanup runs after the commit (best effort).
+ * @returns {{ deleted: boolean, storageUsedBytes: number|null }}
+ */
 const deleteMemoryAndFriends = async (memoryId, requesterId) => {
-    await assertMemoryOwner(memoryId, requesterId);
-    return deleteMemoryWithFriends(memoryId);
+    const result = await withTransaction(async (conn) => {
+        // 1. Locks users → memory, checks existence + creator, frees storage, removes photo rows
+        const purge = await purgeMemoryPhotosTx(conn, memoryId, requesterId);
+
+        // 2. Existing deletes, same transaction
+        await deleteFriendsByMemoryId(memoryId, conn);
+        const deleted = await deleteMemoryById(memoryId, conn);
+
+        return { deleted: Boolean(deleted), storageUsedBytes: purge.storageUsedBytes };
+    });
+
+    if (result.deleted) deleteMemoryStorageFolder(memoryId); // fire-and-forget, logs itself
+    return result;
 };
 
 const removeFriendFromMemory = async (requesterId, userId, memoryId) => {

@@ -21,6 +21,10 @@ app.use(helmetConfig);
 
 app.use('/api/', apiLimiter);
 app.use('/api/', optionalAuthenticate, userLimiter); 
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health' || req.path.startsWith('/webhooks') || req.path.startsWith('/jobs')) return next();
+  return verifyAppCheck(req, res, next);
+});
 
 // Define components (separate files for better organization)
 const usersRoutes = require('./components/users/usersController');

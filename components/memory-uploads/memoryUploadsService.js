@@ -322,6 +322,51 @@ const setCoverPhoto = (memoryId, userId, photoId) =>
     return { coverPhotoId: photo.photo_id };
   });
 
+/**
+ * Transaction building block for memory deletion: removes all photo rows, frees the storage
+ * of every uploader, resets count/cover and closes open upload sessions.
+ * Call it FIRST in the transaction (lock order: users → memory → photos → sessions).
+ * Storage files are NOT touched here – call deleteMemoryStorageFolder() after the commit.
+ */
+const purgeMemoryPhotosTx = async (conn, memoryId, userId) => {
+  const affected = await dl.listMemoryAffectedUsersDb(conn, memoryId);
+  const lockIds = [...new Set([...affected, userId])].sort();
+  const users = new Map();
+  for (const id of lockIds) users.set(id, await dl.lockUserStorageDb(conn, id));
+
+  const memory = await dl.lockMemoryDb(conn, memoryId);
+  if (!memory) throw new NotFoundError('Memory not found', { code: 'MEMORY_NOT_FOUND' });
+  if (String(memory.userId) !== userId) {
+    throw new ForbiddenError('Only the creator can delete this memory', { code: 'NOT_MEMORY_CREATOR' });
+  }
+
+  const photos = await dl.selectAllPhotosForUpdateDb(conn, memoryId);
+
+  const freedByUser = new Map();
+  for (const photo of photos) {
+    freedByUser.set(photo.uploadedBy, (freedByUser.get(photo.uploadedBy) ?? 0) + photo.bytes);
+  }
+  for (const [ownerId, bytes] of freedByUser) {
+    if (users.get(ownerId)) await dl.addUserStorageDb(conn, ownerId, -bytes); // owner may be deleted
+  }
+
+  if (photos.length > 0) await dl.deleteAllPhotosDb(conn, memoryId);
+  await dl.resetPictureCountDb(conn, memoryId);
+  await dl.setTitlePicDb(conn, memoryId, '', null);
+  await dl.closeMemoryUploadSessionsDb(conn, memoryId);
+
+  const me = users.get(userId);
+  const reserved = Number(await dl.sumActiveReservationsDb(conn, userId));
+  return {
+    deletedPhotoCount: photos.length,
+    storageUsedBytes: me ? Math.max(0, Number(me.usedBytes) - (freedByUser.get(userId) ?? 0)) + reserved : null,
+  };
+};
+
+/** Best effort after commit. Trailing slash: "memories/1/" must not match "memories/12/". */
+const deleteMemoryStorageFolder = (memoryId) =>
+  storage.deleteByPrefixes([`memories/${memoryId}/`]).catch(() => { /* logged in storage module */ });
+
 /** For a scheduler later (Cloud Scheduler / cron). */
 const expireStaleUploadSessions = () => dl.expireStaleUploadSessionsDb();
 
@@ -335,4 +380,6 @@ module.exports = {
   listMemoryPhotos,
   deleteMemoryPhotos,
   setCoverPhoto,
+  purgeMemoryPhotosTx,
+  deleteMemoryStorageFolder,
 };
