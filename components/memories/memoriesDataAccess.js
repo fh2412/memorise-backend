@@ -35,11 +35,7 @@ const withTransaction = async (fn) => {
     await conn.commit();
     return result;
   } catch (error) {
-    try {
-      await conn.rollback();
-    } catch (_) {
-      // keep the original error
-    }
+    await conn.rollback();
     throw error;
   } finally {
     conn.release();
@@ -405,13 +401,6 @@ const deleteMemoryById = async (memoryId, conn = db) => {
   return result.affectedRows > 0;
 };
 
-/** Deletes the memory and its members atomically. Returns false if the memory doesn't exist. */
-const deleteMemoryWithFriends = (memoryId) =>
-  withTransaction(async (conn) => {
-    await deleteFriendsByMemoryId(memoryId, conn);
-    return deleteMemoryById(memoryId, conn);
-  });
-
 const deleteFriendFromMemory = async (userId, memoryId) => {
   await db.query(
     'DELETE FROM user_has_memory WHERE user_id = ? AND memory_id = ?',
@@ -511,18 +500,11 @@ const deletePlaceholderFromMemoryDL = (placeholderId, memoryId, conn) =>
   });
 
   const isMemoryOwnerDb = async (conn, memoryId, userId) => {
-    const rows = await run(conn, `
-      SELECT 1 AS ok
-      FROM memories
-      WHERE memory_id = ? AND user_id = ?
-      LIMIT 1
-    `, [memoryId, userId]);
+    const rows = await conn.query(
+      'SELECT 1 AS ok FROM memories WHERE memory_id = ? AND user_id = ? LIMIT 1',
+      [memoryId, userId]
+    );
     return rows.length > 0;
-  };
-  
-  module.exports = {
-    // ...existing exports
-    isMemoryOwnerDb,
   };
 
 module.exports = {
@@ -536,7 +518,6 @@ module.exports = {
   addUserToMemory,
   updatePictureCountInDB,
   updateMemoryTitleInDB,
-  deleteMemoryWithFriends,
   deleteFriendFromMemory,
   getOrCreateShareToken,
   isCrewMemberDb,
@@ -550,4 +531,7 @@ module.exports = {
   fetchUnclaimedPlaceholdersForMemory,
   createMemoryInDB,
   isMemoryOwnerDb,
+  deleteFriendsByMemoryId,
+  deleteMemoryById,
+  withTransaction,
 };

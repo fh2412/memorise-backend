@@ -21,8 +21,13 @@ const {
     claimPlaceholderTransactionDL,
     fetchUnclaimedPlaceholdersForMemory,
     isMemoryOwnerDb,
+    deleteMemoryById,
+    deleteFriendsByMemoryId,
+    withTransaction,
 } = require('./memoriesDataAccess');
 const { purgeMemoryPhotosTx, deleteMemoryStorageFolder } = require('../memory-uploads/memoryUploadsService');
+const { memoryExistsDb } = require('../memory-uploads/memoryUploadsDatalink');
+const { httpError } = require('../../middleware/errorHandling/httpError');
 const { loadDestinations } = require('../plan-destination/planDestinationReader');
 const db = require('../../config/db');
 const { NotFoundError, ForbiddenError } = require('../../middleware/errorHandling/customErrors');

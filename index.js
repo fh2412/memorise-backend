@@ -11,6 +11,7 @@ const errorHandler = require('./middleware/errorHandling/errorHandler');
 const notFoundHandler = require('./middleware/errorHandling/notFoundHandler');
 const { initializeFirebaseAdmin } = require('./config/firebaseAdmin');
 const db = require('./config/db'); // adjust to wherever db.js lives (needed for shutdown)
+const verifyAppCheck = require('./middleware/appCheckMiddleware');
 
 // Middleware setup
 app.set('trust proxy', 1);
@@ -21,7 +22,7 @@ app.use(helmetConfig);
 
 app.use('/api/', apiLimiter);
 app.use('/api/', optionalAuthenticate, userLimiter); 
-app.use('/api', (req, res, next) => {
+app.use('/api/', (req, res, next) => {
   if (req.path === '/health' || req.path.startsWith('/webhooks') || req.path.startsWith('/jobs')) return next();
   return verifyAppCheck(req, res, next);
 });
