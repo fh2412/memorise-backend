@@ -56,7 +56,7 @@ const ogPreviewRouter = require('./components/og-preview-route');
 const liveRoutes = require('./components/live-memories/liveMemoriesController');
 const planExpensesRoutes = require('./components/plan-expenses/planExpensesController');
 const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
-
+const jobRoutes = require('./components/jobsRoutes')
 
 app.use('/api/users', usersRoutes);
 app.use('/api/plans', planRoutes);
@@ -85,6 +85,7 @@ app.use('/api/feedback', feedbackLimiter, feedbackRoutes);
 app.use('/api/invite', inviteRoutes);
 app.use('/api/live', liveRoutes);
 app.use('/api/client-errors', clientErrorsRoutes);
+app.use('/api/jobs', jobRoutes);
 app.use('/og', ogPreviewRouter);
 
 // Liveness: is the process up? (use this for Cloud Run probes)

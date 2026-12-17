@@ -351,6 +351,23 @@ const closeMemoryUploadSessionsDb = async (conn, memoryId) => {
   );
 };
 
+/** All registered object paths (original + thumb) of the given memories. */
+const listRegisteredPathsDb = async (memoryIds) => {
+  if (memoryIds.length === 0) return new Set();
+  const [rows] = await db.execute(
+    `SELECT storage_path, thumb_path
+       FROM memory_photos
+      WHERE memory_id IN (${inList(memoryIds)})`,
+    memoryIds
+  );
+  const paths = new Set();
+  for (const row of rows) {
+    paths.add(row.storage_path);
+    if (row.thumb_path) paths.add(row.thumb_path);
+  }
+  return paths;
+};
+
 module.exports = {
   withTransaction,
   canUserAccessMemoryDb,
@@ -383,4 +400,5 @@ module.exports = {
   deleteAllPhotosDb,
   resetPictureCountDb,
   closeMemoryUploadSessionsDb,
+  listRegisteredPathsDb,
 };

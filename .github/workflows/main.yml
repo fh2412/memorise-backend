@@ -58,6 +58,9 @@ jobs:
             NODE_ENV=production
             FRONTEND_URL=memorise.online
             GIT_SHA=${{ github.sha }}
+            JOB_AUDIENCE=https://memoriseapi-702497937775.europe-west4.run.app/api/jobs/storage-cleanup
+            JOB_INVOKER_SA=cleanup-scheduler@memorise-414417.iam.gserviceaccount.com
+            STORAGE_CLEANUP_DRY_RUN=true
           secrets: |-
             DB_USER=memorise_db_username:latest
             DB_PASSWORD=memorise_db_secret:latest

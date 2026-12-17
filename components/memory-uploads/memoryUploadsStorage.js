@@ -38,6 +38,24 @@ const deleteByPrefixes = async (prefixes) => {
   });
 };
 
+/** One page of objects under a prefix (max 1000). */
+const listObjectsPage = async (prefix, pageToken = null) => {
+  const [files, nextQuery] = await getBucket().getFiles({
+    prefix,
+    autoPaginate: false,
+    maxResults: 1000,
+    ...(pageToken ? { pageToken } : {}),
+  });
+  return {
+    objects: files.map((file) => ({
+      path: file.name,
+      createdAt: new Date(file.metadata.timeCreated),
+      size: Number(file.metadata.size) || 0,
+    })),
+    nextPageToken: nextQuery?.pageToken ?? null,
+  };
+};
+
 const deleteObjects = async (paths) => {
   const bucket = getBucket();
   const results = await Promise.allSettled(paths.map(path => bucket.file(path).delete({ ignoreNotFound: true })));
@@ -46,6 +64,7 @@ const deleteObjects = async (paths) => {
       logger.warn(`Storage delete failed for ${paths[i]}: ${result.reason?.message}`);
     }
   });
+  return results.filter(r => r.status === 'fulfilled').length;
 };
 
-module.exports = { statObject, deleteByPrefixes, deleteObjects };
+module.exports = { statObject, deleteByPrefixes, deleteObjects, listObjectsPage };
