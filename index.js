@@ -1,4 +1,5 @@
 const express = require('express');
+require('express-async-errors');
 const cors = require('cors');
 const app = express();
 const PORT = process.env.PORT || 3000; // Define the port for the server
@@ -12,20 +13,10 @@ const notFoundHandler = require('./middleware/errorHandling/notFoundHandler');
 const { initializeFirebaseAdmin } = require('./config/firebaseAdmin');
 const db = require('./config/db'); // adjust to wherever db.js lives (needed for shutdown)
 const verifyAppCheck = require('./middleware/appCheckMiddleware');
+const { AsyncResource } = require('node:async_hooks');
 
-// Middleware setup
-app.set('trust proxy', 1);
-app.use(cors());
-app.use(express.json());
-app.use(requestContext); // after express.json(), see requestContext.js
-app.use(helmetConfig);
-
-app.use('/api/', apiLimiter);
-app.use('/api/', optionalAuthenticate, userLimiter); 
-app.use('/api/', (req, res, next) => {
-  if (req.path === '/health' || req.path.startsWith('/webhooks') || req.path.startsWith('/jobs')) return next();
-  return verifyAppCheck(req, res, next);
-});
+const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const bindNext = (mw) => (req, res, next) => mw(req, res, AsyncResource.bind(next));
 
 // Define components (separate files for better organization)
 const usersRoutes = require('./components/users/usersController');
@@ -58,6 +49,23 @@ const planExpensesRoutes = require('./components/plan-expenses/planExpensesContr
 const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
 const jobRoutes = require('./components/jobsRoutes')
 
+
+// Middleware setup
+app.set('trust proxy', 1);
+app.use(cors({ origin: (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin)) }));
+app.use(requestContext);                                  // now FIRST
+app.use('/api/client-errors', bindNext(express.json({ limit: '16kb' })));
+app.use(bindNext(express.json({ limit: '100kb' })));
+app.use(helmetConfig);
+
+app.use('/api/', apiLimiter);
+app.use('/api/', (req, res, next) => req.path.startsWith('/jobs') ? next() : optionalAuthenticate(req, res, next), userLimiter);
+app.use('/api/', (req, res, next) => {
+  if (req.path.startsWith('/jobs')|| req.path.startsWith('/client-errors')) return next();
+  return verifyAppCheck(req, res, next);
+});
+
+
 app.use('/api/users', usersRoutes);
 app.use('/api/plans', planRoutes);
 app.use('/api/memories', memoryCreateRoutes);
@@ -84,7 +92,6 @@ app.use('/api/bookmarking', bookmarkingRoutes);
 app.use('/api/feedback', feedbackLimiter, feedbackRoutes);
 app.use('/api/invite', inviteRoutes);
 app.use('/api/live', liveRoutes);
-app.use('/api/client-errors', clientErrorsRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/og', ogPreviewRouter);
 
