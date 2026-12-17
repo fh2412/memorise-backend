@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const authenticateSchedulerJob = require('../../middleware/jobAuthMiddleware');
-const { cleanupOrphanedStorage } = require('../memory-uploads/memoryUploadsService'); // adjust path
+const authenticateSchedulerJob = require('../middleware/jobAuthMiddleware');
+const { cleanupOrphanedStorage } = require('../components/memory-uploads/memoryUploadsService');
 
 /**
  * POST Nightly storage cleanup (Cloud Scheduler only)

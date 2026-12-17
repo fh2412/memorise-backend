@@ -46,7 +46,7 @@ const inviteRoutes = require('./components/invitations/invitationsController');
 const ogPreviewRouter = require('./components/og-preview-route');
 const liveRoutes = require('./components/live-memories/liveMemoriesController');
 const planExpensesRoutes = require('./components/plan-expenses/planExpensesController');
-const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
+//const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
 const jobRoutes = require('./components/jobsRoutes')
 
 
