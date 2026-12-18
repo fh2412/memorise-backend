@@ -136,6 +136,10 @@ if (process.env.DEBUG_ROUTES_TOKEN) {
     await Promise.resolve();
     throw new Error('Test error from /_debug/error'); // async throw -> also tests express-async-errors
   });
+  app.get('/_debug/crash', debugAuth, (req, res) => {
+    res.status(202).send('crashing');
+    setTimeout(() => Promise.reject(new Error('Test unhandled rejection')), 100);
+  });
 }
 
 // Unknown routes -> JSON 404, then the central error handler (both after all routes)
