@@ -62,6 +62,7 @@ jobs:
             JOB_INVOKER_SA=cleanup-scheduler@memorise-414417.iam.gserviceaccount.com
             STORAGE_CLEANUP_DRY_RUN=true
             CORS_ORIGINS=https://memorise.online
+            DEBUG_ROUTES_TOKEN=true
           secrets: |-
             DB_USER=memorise_db_username:latest
             DB_PASSWORD=memorise_db_secret:latest

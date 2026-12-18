@@ -120,6 +120,23 @@ app.get('/health/ready', async (req, res) => {
   res.status(readyCache.ok ? 200 : 503).send(readyCache.ok ? 'OK' : 'DB unavailable');
 });
 
+
+// Test-only route: registered ONLY when DEBUG_ROUTES_TOKEN is set
+if (process.env.DEBUG_ROUTES_TOKEN) {
+  const crypto = require('node:crypto');
+  const debugAuth = (req, res, next) => {
+    const sent = Buffer.from(req.get('x-debug-token') || '');
+    const expected = Buffer.from(process.env.DEBUG_ROUTES_TOKEN);
+    if (sent.length !== expected.length || !crypto.timingSafeEqual(sent, expected)) return res.status(404).end();
+    next();
+  };
+  app.get('/_debug/error', debugAuth, async (req, res) => {
+    logger.info('Debug route called'); // used for the trace-correlation check
+    await Promise.resolve();
+    throw new Error('Test error from /_debug/error'); // async throw -> also tests express-async-errors
+  });
+}
+
 // Unknown routes -> JSON 404, then the central error handler (both after all routes)
 app.use(notFoundHandler);
 app.use(errorHandler);
