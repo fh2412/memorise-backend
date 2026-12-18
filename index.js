@@ -123,6 +123,7 @@ app.get('/health/ready', async (req, res) => {
 
 
 // Test-only route: registered ONLY when DEBUG_ROUTES_TOKEN is set
+/*
 if (process.env.DEBUG_ROUTES_TOKEN) {
   const crypto = require('node:crypto');
   const debugAuth = (req, res, next) => {
@@ -141,7 +142,7 @@ if (process.env.DEBUG_ROUTES_TOKEN) {
     setTimeout(() => Promise.reject(new Error('Test unhandled rejection')), 100);
   });
 }
-
+*/
 // Unknown routes -> JSON 404, then the central error handler (both after all routes)
 app.use(notFoundHandler);
 app.use(errorHandler);
