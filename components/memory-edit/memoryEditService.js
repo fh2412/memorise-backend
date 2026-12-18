@@ -1,9 +1,8 @@
 const { NotFoundError, ForbiddenError, ValidationError } = require('../../middleware/errorHandling/customErrors');// Pfad anpassen
 const { withTransaction } = require('../../config/transaction'); // oder weiterhin aus memoryUploadsDatalink
 const { canUserAccessMemoryDb, lockMemoryDb } = require('../memory-uploads/memoryUploadsDatalink');
-const { findExistingUserIdsDb, findPlaceholdersOfMemoryDb } = require('../memory-create/memoryCreateDatalink');
+const { findPlaceholdersOfMemoryDb } = require('../memory-create/memoryCreateDatalink');
 const editDl = require('./memoryEditDatalink');
-const { addUserToMemory, createPlaceholderAndAssignToMemory, deletePlaceholderFromMemoryDL } = require('../memories/memoriesDataAccess');
 const { insertLocation } = require('../locations/locationsDataAccess');
 const planDl = require('../plan-items/planItemsDatalink');
 
@@ -63,71 +62,9 @@ const updateMemoryDetails = (memoryId, userId, input) =>
         : NO_LOCATION_ID;
       await editDl.setMemoryLocationDb(conn, memoryId, locationId);
     }
-
-    if (Array.isArray(input.crew)) {
-      await syncCrew(conn, memoryId, String(memory.userId), userId, input.crew);
-    }
-
-    const placeholders = await findPlaceholdersOfMemoryDb(conn, memoryId);
-    return {
-      memoryId,
-      locationId,
-      placeholders: placeholders.map((p) => ({ id: p.id, name: p.name })),
-    };
   });
 
-/**
- * Bringt die Crew auf den Soll-Stand.
- * Creator und Requester werden nie entfernt (ein Mitglied kann sich beim Speichern nicht versehentlich rauswerfen).
- * Retries sind sicher: erneut gesendete neue Platzhalter-Namen ersetzen die aus dem ersten Versuch.
- *
- * @throws {ValidationError} unbekannter Platzhalter / unbekanntes Crew-Mitglied / leerer Platzhalter-Name
- */
-const syncCrew = async (conn, memoryId, creatorId, requesterId, crew) => {
-  const desiredUsers = new Set();
-  const keepPlaceholders = new Set();
-  const newPlaceholderNames = [];
 
-  for (const entry of crew) {
-    if (entry.userId) {
-      if (entry.userId !== creatorId) desiredUsers.add(entry.userId);
-    } else if (entry.placeholderId) {
-      keepPlaceholders.add(entry.placeholderId);
-    } else if (entry.placeholderName !== undefined) {
-      const name = typeof entry.placeholderName === 'string' ? entry.placeholderName.trim() : '';
-      if (!name) {
-        throw new ValidationError('Placeholder name must not be empty', { code: 'INVALID_PLACEHOLDER_NAME' });
-      }
-      newPlaceholderNames.push(name);
-    }
-  }
-
-  const currentUsers = new Set(await editDl.listMemoryUserIdsDb(conn, memoryId));
-  const currentPlaceholders = new Set((await findPlaceholdersOfMemoryDb(conn, memoryId)).map((p) => p.id));
-
-  if ([...keepPlaceholders].some((id) => !currentPlaceholders.has(id))) {
-    throw new ValidationError('Unknown placeholder', { code: 'PLACEHOLDER_NOT_FOUND' });
-  }
-
-  const toAdd = [...desiredUsers].filter((id) => !currentUsers.has(id));
-  const existing = new Set(await findExistingUserIdsDb(conn, toAdd));
-  if (toAdd.some((id) => !existing.has(id))) {
-    throw new ValidationError('Unknown crew member', { code: 'CREW_USER_NOT_FOUND' });
-  }
-
-  const protectedIds = new Set([creatorId, requesterId]);
-  const toRemove = [...currentUsers].filter((id) => !desiredUsers.has(id) && !protectedIds.has(id));
-  const placeholdersToRemove = [...currentPlaceholders].filter((id) => !keepPlaceholders.has(id));
-
-  for (const id of toAdd) await addUserToMemory(id, memoryId, conn);
-  for (const id of toRemove) await editDl.removeUserFromMemoryDb(conn, memoryId, id);
-  for (const id of placeholdersToRemove) await deletePlaceholderFromMemoryDL(id, memoryId, conn);
-  for (const name of newPlaceholderNames) {
-    await createPlaceholderAndAssignToMemory({ name }, memoryId, requesterId, conn);
-  }
-
-  return { added: toAdd, removed: toRemove, placeholdersRemoved: placeholdersToRemove, placeholdersAdded: newPlaceholderNames };
-};
 
 /** Platzhalter einer Memory (für den Crew-Selector auf der Edit-Seite). */
 const listPlaceholders = (memoryId, userId) =>
@@ -170,4 +107,4 @@ const updateMemoryDates = (userId, memoryId, { startDate, endDate }) => {
   });
 };
 
-module.exports = { updateMemoryDetails, listPlaceholders, syncCrew, updateMemoryDates };
+module.exports = { updateMemoryDetails, listPlaceholders, updateMemoryDates };

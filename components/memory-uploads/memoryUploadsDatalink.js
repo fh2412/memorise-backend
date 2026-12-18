@@ -300,6 +300,74 @@ const currentCoverPhotoIdDb = async (conn, memoryId) => {
   return rows[0]?.photo_id ?? null;
 };
 
+// ── Delete all photos of a memory ────────────────────────────────────────────
+
+/**
+ * Uploaders of all photos + users with open sessions on this memory.
+ * Read WITHOUT lock – only used to determine the user lock order.
+ */
+const listMemoryAffectedUsersDb = async (conn, memoryId) => {
+  const [rows] = await conn.execute(
+    `SELECT uploaded_by AS user_id FROM memory_photos WHERE memory_id = ?
+     UNION
+     SELECT user_id FROM upload_sessions WHERE memory_id = ? AND status = 'open'`,
+    [memoryId, memoryId]
+  );
+  return rows.map((r) => r.user_id);
+};
+
+/** All photos of a memory, locked. Returns uploader + bytes (original + thumb). */
+const selectAllPhotosForUpdateDb = async (conn, memoryId) => {
+  const [rows] = await conn.execute(
+    `SELECT photo_id, uploaded_by, size_bytes, thumb_size_bytes
+       FROM memory_photos
+      WHERE memory_id = ?
+      FOR UPDATE`,
+    [memoryId]
+  );
+  return rows.map((r) => ({
+    photoId: r.photo_id,
+    uploadedBy: r.uploaded_by,
+    bytes: Number(r.size_bytes) + Number(r.thumb_size_bytes),
+  }));
+};
+
+const deleteAllPhotosDb = async (conn, memoryId) => {
+  const [result] = await conn.execute('DELETE FROM memory_photos WHERE memory_id = ?', [memoryId]);
+  return result.affectedRows;
+};
+
+const resetPictureCountDb = async (conn, memoryId) => {
+  await conn.execute('UPDATE memories SET picture_count = 0 WHERE memory_id = ?', [memoryId]);
+};
+
+/** Closes all open sessions of the memory → releases their reservations. */
+const closeMemoryUploadSessionsDb = async (conn, memoryId) => {
+  await conn.execute(
+    `UPDATE upload_sessions
+        SET status = 'expired'
+      WHERE memory_id = ? AND status = 'open'`,
+    [memoryId]
+  );
+};
+
+/** All registered object paths (original + thumb) of the given memories. */
+const listRegisteredPathsDb = async (memoryIds) => {
+  if (memoryIds.length === 0) return new Set();
+  const [rows] = await db.execute(
+    `SELECT storage_path, thumb_path
+       FROM memory_photos
+      WHERE memory_id IN (${inList(memoryIds)})`,
+    memoryIds
+  );
+  const paths = new Set();
+  for (const row of rows) {
+    paths.add(row.storage_path);
+    if (row.thumb_path) paths.add(row.thumb_path);
+  }
+  return paths;
+};
+
 module.exports = {
   withTransaction,
   canUserAccessMemoryDb,
@@ -327,4 +395,10 @@ module.exports = {
   firstRemainingPhotoDb,
   getPhotoDb,
   currentCoverPhotoIdDb,
+  listMemoryAffectedUsersDb,
+  selectAllPhotosForUpdateDb,
+  deleteAllPhotosDb,
+  resetPictureCountDb,
+  closeMemoryUploadSessionsDb,
+  listRegisteredPathsDb,
 };

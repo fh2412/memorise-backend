@@ -322,8 +322,136 @@ const setCoverPhoto = (memoryId, userId, photoId) =>
     return { coverPhotoId: photo.photo_id };
   });
 
+/**
+ * Transaction building block for memory deletion: removes all photo rows, frees the storage
+ * of every uploader, resets count/cover and closes open upload sessions.
+ * Call it FIRST in the transaction (lock order: users → memory → photos → sessions).
+ * Storage files are NOT touched here – call deleteMemoryStorageFolder() after the commit.
+ */
+const purgeMemoryPhotosTx = async (conn, memoryId, userId) => {
+  const affected = await dl.listMemoryAffectedUsersDb(conn, memoryId);
+  const lockIds = [...new Set([...affected, userId])].sort();
+  const users = new Map();
+  for (const id of lockIds) users.set(id, await dl.lockUserStorageDb(conn, id));
+
+  const memory = await dl.lockMemoryDb(conn, memoryId);
+  if (!memory) throw new NotFoundError('Memory not found', { code: 'MEMORY_NOT_FOUND' });
+  if (String(memory.userId) !== userId) {
+    throw new ForbiddenError('Only the creator can delete this memory', { code: 'NOT_MEMORY_CREATOR' });
+  }
+
+  const photos = await dl.selectAllPhotosForUpdateDb(conn, memoryId);
+
+  const freedByUser = new Map();
+  for (const photo of photos) {
+    freedByUser.set(photo.uploadedBy, (freedByUser.get(photo.uploadedBy) ?? 0) + photo.bytes);
+  }
+  for (const [ownerId, bytes] of freedByUser) {
+    if (users.get(ownerId)) await dl.addUserStorageDb(conn, ownerId, -bytes); // owner may be deleted
+  }
+
+  if (photos.length > 0) await dl.deleteAllPhotosDb(conn, memoryId);
+  await dl.resetPictureCountDb(conn, memoryId);
+  await dl.setTitlePicDb(conn, memoryId, '', null);
+  await dl.closeMemoryUploadSessionsDb(conn, memoryId);
+
+  const me = users.get(userId);
+  const reserved = Number(await dl.sumActiveReservationsDb(conn, userId));
+  return {
+    deletedPhotoCount: photos.length,
+    storageUsedBytes: me ? Math.max(0, Number(me.usedBytes) - (freedByUser.get(userId) ?? 0)) + reserved : null,
+  };
+};
+
+/** Best effort after commit. Trailing slash: "memories/1/" must not match "memories/12/". */
+const deleteMemoryStorageFolder = (memoryId) =>
+  storage.deleteByPrefixes([`memories/${memoryId}/`]).catch(() => { /* logged in storage module */ });
+
 /** For a scheduler later (Cloud Scheduler / cron). */
 const expireStaleUploadSessions = () => dl.expireStaleUploadSessionsDb();
+
+// ── Orphan cleanup (Cloud Scheduler) ─────────────────────────────────────────
+
+/** Sessions live 24h → anything older than 48h can never be registered anymore. */
+const DEFAULT_ORPHAN_MIN_AGE_HOURS = 48;
+const MAX_DELETES_PER_RUN = 500;
+/** memories/{id}/{clientId}.{ext} or memories/{id}/thumbs/{clientId}.jpg */
+const MEMORY_OBJECT_PATTERN = /^memories\/(\d+)\/(?:thumbs\/)?[A-Za-z0-9_-]+\.[a-z0-9]{2,5}$/;
+
+const orphanMinAgeHours = () => {
+  const value = Number(process.env.STORAGE_CLEANUP_MIN_AGE_HOURS);
+  return Number.isFinite(value) && value >= 1 ? value : DEFAULT_ORPHAN_MIN_AGE_HOURS;
+};
+
+/**
+ * Nightly job: expires stale upload sessions and deletes objects under memories/
+ * that have no row in memory_photos (canceled uploads, failed registrations,
+ * leftovers of deleted memories). Unknown paths are logged, never deleted.
+ */
+const cleanupOrphanedStorage = async ({ dryRun }) => {
+  const startedAt = Date.now();
+  const minAgeHours = orphanMinAgeHours();
+  const cutoff = startedAt - minAgeHours * 60 * 60 * 1000;
+
+  const expiredSessions = await dl.expireStaleUploadSessionsDb();
+
+  const stats = { scanned: 0, tooYoung: 0, unknown: 0, registered: 0, orphaned: 0, orphanedBytes: 0 };
+  const orphans = [];
+  let pageToken = null;
+
+  do {
+    const page = await storage.listObjectsPage('memories/', pageToken);
+    pageToken = page.nextPageToken;
+    stats.scanned += page.objects.length;
+
+    const candidates = [];
+    for (const obj of page.objects) {
+      const match = MEMORY_OBJECT_PATTERN.exec(obj.path);
+      if (!match) {
+        stats.unknown++;
+        logger.warn({ event: 'STORAGE_CLEANUP_UNKNOWN_OBJECT', path: obj.path }, 'Unknown object under memories/ – skipped');
+        continue;
+      }
+      const created = obj.createdAt.getTime();
+      if (!Number.isFinite(created) || created > cutoff) {
+        stats.tooYoung++;
+        continue;
+      }
+      candidates.push({ ...obj, memoryId: match[1] });
+    }
+    if (candidates.length === 0) continue;
+
+    // Memories that no longer exist have no rows → all their objects count as orphans.
+    const registered = await dl.listRegisteredPathsDb([...new Set(candidates.map(c => c.memoryId))]);
+    for (const candidate of candidates) {
+      if (registered.has(candidate.path)) {
+        stats.registered++;
+      } else {
+        stats.orphaned++;
+        stats.orphanedBytes += candidate.size;
+        orphans.push(candidate);
+      }
+    }
+  } while (pageToken && orphans.length < MAX_DELETES_PER_RUN);
+
+  const toDelete = orphans.slice(0, MAX_DELETES_PER_RUN).map(o => o.path);
+  const deleted = !dryRun && toDelete.length > 0 ? await storage.deleteObjects(toDelete) : 0;
+
+  const result = {
+    dryRun,
+    minAgeHours,
+    expiredSessions,
+    ...stats,
+    deleted,
+    limitReached: orphans.length >= MAX_DELETES_PER_RUN,
+    durationMs: Date.now() - startedAt,
+  };
+  logger.info(
+    { event: 'STORAGE_CLEANUP_FINISHED', ...result, samplePaths: toDelete.slice(0, 50) },
+    dryRun ? 'Storage cleanup finished (dry run)' : 'Storage cleanup finished'
+  );
+  return result;
+};
 
 module.exports = {
   reserveQuota,
@@ -335,4 +463,7 @@ module.exports = {
   listMemoryPhotos,
   deleteMemoryPhotos,
   setCoverPhoto,
+  purgeMemoryPhotosTx,
+  deleteMemoryStorageFolder,
+  cleanupOrphanedStorage,
 };

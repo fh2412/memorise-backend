@@ -4,6 +4,9 @@ const logger = require('../logger');
 // (e.g. "Duplicate entry 'jane@example.com' for key ..."). Never log or return that.
 // Services should still handle ER_DUP_ENTRY themselves where the UX needs a specific message.
 const normalizeDbError = (err) => {
+  if (err && err.type === 'entity.parse.failed') {
+    const safe = new Error('Malformed JSON body'); safe.status = 400; safe.code = 'INVALID_JSON'; return safe;
+  }
   if (err && err.code === 'ER_DUP_ENTRY') {
     const safe = new Error('Resource already exists');
     safe.status = 409;

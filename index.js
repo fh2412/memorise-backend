@@ -1,4 +1,5 @@
 const express = require('express');
+require('express-async-errors');
 const cors = require('cors');
 const app = express();
 const PORT = process.env.PORT || 3000; // Define the port for the server
@@ -11,16 +12,11 @@ const errorHandler = require('./middleware/errorHandling/errorHandler');
 const notFoundHandler = require('./middleware/errorHandling/notFoundHandler');
 const { initializeFirebaseAdmin } = require('./config/firebaseAdmin');
 const db = require('./config/db'); // adjust to wherever db.js lives (needed for shutdown)
+const verifyAppCheck = require('./middleware/appCheckMiddleware');
+const { AsyncResource } = require('node:async_hooks');
 
-// Middleware setup
-app.set('trust proxy', 1);
-app.use(cors());
-app.use(express.json());
-app.use(requestContext); // after express.json(), see requestContext.js
-app.use(helmetConfig);
-
-app.use('/api/', apiLimiter);
-app.use('/api/', optionalAuthenticate, userLimiter); 
+const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const bindNext = (mw) => (req, res, next) => mw(req, res, AsyncResource.bind(next));
 
 // Define components (separate files for better organization)
 const usersRoutes = require('./components/users/usersController');
@@ -46,12 +42,28 @@ const pinnedMemoriesRoutes = require('./components/pinned-memories/pinnedMemorie
 const activityRoutes = require('./components/activities/activitiesController');
 const bookmarkingRoutes = require('./components/activity_bookmarking/bookmarkingController');
 const feedbackRoutes = require('./components/feedback');
-const billingRoutes = require('./components/billing/billingController');
 const inviteRoutes = require('./components/invitations/invitationsController');
 const ogPreviewRouter = require('./components/og-preview-route');
 const liveRoutes = require('./components/live-memories/liveMemoriesController');
 const planExpensesRoutes = require('./components/plan-expenses/planExpensesController');
-const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
+//const clientErrorsRoutes = require('./middleware/errorHandling/frontendErrorHandling/clientErrorsController');
+const jobRoutes = require('./components/jobsRoutes')
+
+
+// Middleware setup
+app.set('trust proxy', 1);
+app.use(cors({ origin: (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin)) }));
+app.use(requestContext);                                  // now FIRST
+app.use('/api/client-errors', bindNext(express.json({ limit: '16kb' })));
+app.use(bindNext(express.json({ limit: '100kb' })));
+app.use(helmetConfig);
+
+app.use('/api/', apiLimiter);
+app.use('/api/', (req, res, next) => req.path.startsWith('/jobs') ? next() : optionalAuthenticate(req, res, next), userLimiter);
+app.use('/api/', (req, res, next) => {
+  if (req.path.startsWith('/jobs')|| req.path.startsWith('/client-errors')) return next();
+  return verifyAppCheck(req, res, next);
+});
 
 
 app.use('/api/users', usersRoutes);
@@ -78,10 +90,9 @@ app.use('/api/pinned', pinnedMemoriesRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/bookmarking', bookmarkingRoutes);
 app.use('/api/feedback', feedbackLimiter, feedbackRoutes);
-app.use('/api/billing', billingRoutes);
 app.use('/api/invite', inviteRoutes);
 app.use('/api/live', liveRoutes);
-app.use('/api/client-errors', clientErrorsRoutes);
+app.use('/api/jobs', jobRoutes);
 app.use('/og', ogPreviewRouter);
 
 // Liveness: is the process up? (use this for Cloud Run probes)
@@ -108,6 +119,23 @@ app.get('/health/ready', async (req, res) => {
   }
   res.status(readyCache.ok ? 200 : 503).send(readyCache.ok ? 'OK' : 'DB unavailable');
 });
+
+
+// Test-only route: registered ONLY when DEBUG_ROUTES_TOKEN is set
+if (process.env.DEBUG_ROUTES_TOKEN) {
+  const crypto = require('node:crypto');
+  const debugAuth = (req, res, next) => {
+    const sent = Buffer.from(req.get('x-debug-token') || '');
+    const expected = Buffer.from(process.env.DEBUG_ROUTES_TOKEN);
+    if (sent.length !== expected.length || !crypto.timingSafeEqual(sent, expected)) return res.status(404).end();
+    next();
+  };
+  app.get('/_debug/error', debugAuth, async (req, res) => {
+    logger.info('Debug route called'); // used for the trace-correlation check
+    await Promise.resolve();
+    throw new Error('Test error from /_debug/error'); // async throw -> also tests express-async-errors
+  });
+}
 
 // Unknown routes -> JSON 404, then the central error handler (both after all routes)
 app.use(notFoundHandler);
