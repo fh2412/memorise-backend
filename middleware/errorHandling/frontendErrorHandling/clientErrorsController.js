@@ -4,11 +4,11 @@ const { body, matchedData, validationResult } = require('express-validator');
 const logger = require('../../../middleware/logger');
 const optionalAuthenticate = require('./optionalAuth');
 const { scrubText, stripUrl, trimStack } = require('./scrub');
+const { resolveStack } = require('./sourceMapResolver');
 
 const router = express.Router();
 
-const REPORTED_ERROR_EVENT =
-  'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
+const REPORTED_ERROR_EVENT = 'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
 const WEB_SERVICE = 'memorise-web';
 
 const tooMany = (req, res) => res.status(429).json({ message: 'Too many reports' });
@@ -61,7 +61,7 @@ router.post('/',
   optionalAuthenticate,
   clientErrorLimiter,
   validateReport,
-  (req, res, next) => {
+  async (req, res, next) => {
     if (!validationResult(req).isEmpty()) {
       const error = new Error('Invalid error report');
       error.status = 400;
@@ -71,9 +71,11 @@ router.post('/',
 
     const report = matchedData(req, { locations: ['body'], includeOptionals: false });
 
+    const resolution = await resolveStack(trimStack(report.stack), report.appVersion);
+
     const name = scrubText(report.name) || 'Error';
     const message = scrubText(report.message);
-    const stack = trimStack(scrubText(report.stack));
+    const stack = trimStack(scrubText(resolution.stack));
     const route = scrubText(stripUrl(report.route));
 
     // Error Reporting wants "<type>: <message>" followed by the stack in ONE string.
@@ -88,6 +90,8 @@ router.post('/',
         user: req.user ? req.user.uid : undefined,
       },
       source: report.source,
+      sourceMapsResolved: resolution.resolved,
+      minifiedTop: resolution.minifiedTop && resolution.minifiedTop.map(scrubText),
     };
 
     // Failed API call details (when reported by the HttpInterceptor)
