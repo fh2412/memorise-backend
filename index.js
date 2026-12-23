@@ -102,7 +102,7 @@ app.get('/health', (req, res) => res.status(200).send('OK'));
 // Readiness: can we reach the database? (use this for monitoring/uptime checks, NOT for probes,
 // otherwise a database hiccup would block deployments)
 let readyCache = { at: 0, ok: false };
-app.get('/health/ready', async (req, res) => {
+app.get('/health/ready', apiLimiter, async (req, res) => {
   if (Date.now() - readyCache.at > 5000) { // cached 5s so it can't be used to hammer the DB
     let timer;
     try {
