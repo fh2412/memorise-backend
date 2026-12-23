@@ -2,16 +2,15 @@ const { SourceMapConsumer } = require('source-map');
 const { Storage } = require('@google-cloud/storage');
 const logger = require('../../logger');
 
-// ---- Tuning: adjust after checking real map sizes and Cloud Run memory -------------
 const CONFIG = {
-  MAX_CACHED_MAPS: 10, // parsed maps kept in memory (LRU), roughly current + previous release
-  MAX_MAP_BYTES: 20 * 1024 * 1024, // larger maps are skipped (memory protection)
-  MISS_TTL_MS: 10 * 60 * 1000, // remember missing/broken maps so fake input can't hammer GCS
-  MAX_MISSES: 500, // cap for the negative cache
-  RESOLVE_TIMEOUT_MS: 3000, // after this the raw stack is logged
-  MAX_FILES_PER_REPORT: 5, // distinct bundle files loaded per report
-  MAX_FRAMES: 30, // frames resolved per report
-  MINIFIED_TOP_FRAMES: 5, // raw frames kept for debugging the resolver
+  MAX_CACHED_MAPS: 30, // a release has ~8 MB of maps; 30 entries cover all hot files of current + previous release
+  MAX_MAP_BYTES: 5 * 1024 * 1024, // largest map is ~2.4 MB; skipped maps log "Source map too large" as a signal to raise this
+  MISS_TTL_MS: 10 * 60 * 1000,
+  MAX_MISSES: 500,
+  RESOLVE_TIMEOUT_MS: 3000,
+  MAX_FILES_PER_REPORT: 5,
+  MAX_FRAMES: 30,
+  MINIFIED_TOP_FRAMES: 5,
 };
 
 const BUCKET_NAME = process.env.SOURCEMAP_BUCKET; // unset (e.g. locally) -> resolving disabled
